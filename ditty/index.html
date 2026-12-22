@@ -80,7 +80,14 @@ const TUNES = {
     lines: [["60 60 60:.67 62:.33 64", [48,48]], ["64:.67 62:.33 64:.67 65:.33 67:2", [48,48]],
             ["72:.33 72:.33 72:.34 67:.33 67:.33 67:.34 64:.33 64:.33 64:.34 60:.33 60:.33 60:.34", [48,48]],
             ["67:.67 65:.33 64:.67 62:.33 60:2", [43,48]]],
-    words: ["sing sing sing a song", "loudly in the hall", "bing bong bing bong bing bong bing bong bing bong bing bong", "that is all for now"] }
+    words: ["sing sing sing a song", "loudly in the hall", "bing bong bing bong bing bong bing bong bing bong bing bong", "that is all for now"] },
+  // Chorus of Luigi Denza's 1880 song. Beats here are dotted quarters (6/8 time).
+  "Funiculi Funicula": { bpm: 112, every: 2, triple: true,
+    lines: [["71 69 71 69 72:.667 71:.333 69:.667 72:.333 71:2", [43,43,43,48]],
+            ["71 69 71 69 72:.667 71:.333 69:.667 72:.333 71:2", [43,43,43,48]],
+            ["72:.667 71:.333 69:.667 72:.333 67:.667 64:.333 64:.667 64:.333", [43,48]],
+            ["72:.667 71:.333 69:.667 72:.333 67:.667 69:.333 71:.667 72:.333", [43,48]]],
+    words: ["pizza pizza give it to me now", "pasta pasta put it in my mouth", "ravioli ravioli", "macaroni yes i love you"] }
 };
 
 const parse = notes => notes.split(" ").map(n => n.split(":")).map(([m, b]) => [+m, +(b || 1)]);
@@ -240,6 +247,7 @@ function backing(mix, tune, beat, intro, beats) {
     });
   };
 
+  const off = beat * (tune.triple ? 2 / 3 : 0.5);      // where the "and" of each beat falls
   for (let b = 0; b < beats; b++) {
     const at = b * beat, rel = b - intro - (tune.lead || 0);
     const inBar = ((rel % bar) + bar) % bar;
@@ -249,12 +257,12 @@ function backing(mix, tune, beat, intro, beats) {
     if (inBar === 0 || inBar === 2 && bar === 4) kick(at);
     if (bar === 4 ? inBar % 2 === 1 : inBar > 0) noise(at, 0.14, 0.07, 30);   // snare
     noise(at, 0.04, 0.025, 90);                                              // hi-hat
-    noise(at + beat / 2, 0.04, 0.018, 90);
+    noise(at + off, 0.04, 0.018, 90);
 
     add(at, beat * 0.45, 0.13, t => tri(hz(root))(t) * Math.exp(-3 * t));      // bass
-    add(at + beat / 2, beat * 0.4, 0.09, t => tri(hz(root + 7))(t) * Math.exp(-4 * t));
+    add(at + off, beat * (tune.triple ? 0.3 : 0.4), 0.09, t => tri(hz(root + 7))(t) * Math.exp(-4 * t));
     chord.forEach((note, i) => {
-      add(at + beat / 2 + i * 0.012, beat * 0.45, 0.035,                     // strum
+      add(at + off + i * 0.012, beat * (tune.triple ? 0.3 : 0.45), 0.035,                     // strum
         t => (tri(hz(note))(t) + 0.3 * tri(hz(note) * 2)(t)) * Math.exp(-7 * t));
       add(at, beat, 0.012, t => Math.sin(2 * Math.PI * hz(note) * t));       // pad
     });
