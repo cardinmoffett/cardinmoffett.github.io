@@ -298,8 +298,7 @@ async function make() {
     backing(mix, { ...tune, bass }, beat, intro, Math.ceil(intro + length - 0.01));
     let peak = 1;
     for (const v of mix) peak = Math.max(peak, Math.abs(v));
-    song = ctx.createBuffer(1, mix.length, 24000);
-    song.getChannelData(0).set(mix.map(v => v / peak));
+    song = mix.map(v => v / peak);
     $("status").textContent = "Ready in " + Math.round((performance.now() - since) / 1000) + " s. Tap Play.";
     $("play").disabled = false;
     note("ready in " + ((performance.now() - since) / 1000).toFixed(1) + " s | audio " + ctx.state);
@@ -318,15 +317,21 @@ function stop() {
 
 function play() {
   if (navigator.audioSession) navigator.audioSession.type = "playback";
-  ctx.resume();
-  note("play | audio " + ctx.state);
   stop();
-  source = ctx.createBufferSource();
-  source.buffer = song;
+  // iPhones can leave old audio stalled (say, after switching apps), so start fresh every time.
+  if (ctx) ctx.close().catch(() => {});
+  const audio = ctx = new AudioContext();
+  audio.resume();
+  note("play | audio " + audio.state);
+  setTimeout(() => note("after 1 s: audio " + audio.state + ", clock " + audio.currentTime.toFixed(2)), 1000);
+  const buffer = audio.createBuffer(1, song.length, 24000);
+  buffer.getChannelData(0).set(song);
+  source = audio.createBufferSource();
+  source.buffer = buffer;
   source.connect(ctx.destination);
   started = ctx.currentTime + 0.1;
   source.start(started);
-  source.onended = () => { started = null; draw(song.duration); };
+  source.onended = () => { started = null; draw(buffer.duration); };
   const tick = () => {
     if (started === null) return;
     draw(ctx.currentTime - started);
