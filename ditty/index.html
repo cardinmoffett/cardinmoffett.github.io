@@ -153,6 +153,49 @@ async function soundOf(s) {
   return soundsFor(s.show);
 }
 
+// The band: drums, bass, strummed chords and a soft pad, all synthesized here.
+function backing(mix, tune, beat, intro, beats) {
+  const RATE = 24000, bar = tune.lead ? 3 : 4;
+  const hz = midi => 440 * Math.pow(2, (midi - 69) / 12);
+  const add = (start, length, volume, wave) => {
+    const from = Math.round(start * RATE);
+    for (let n = 0; n < length * RATE && from + n < mix.length; n++) {
+      const t = n / RATE;
+      mix[from + n] += volume * wave(t) * Math.min(1, t / 0.004, (length - t) / 0.01);
+    }
+  };
+  const tri = f => t => Math.asin(Math.sin(2 * Math.PI * f * t)) * 0.64;
+  const kick = at => add(at, 0.22, 0.32, t => Math.sin(2 * Math.PI * (50 * t + 3 * (1 - Math.exp(-30 * t)))) * Math.exp(-12 * t));
+  const noise = (at, length, volume, fall) => {
+    let last = 0;
+    add(at, length, volume, t => {
+      const r = Math.random() * 2 - 1, high = r - last;    // keeps only the hiss
+      last = r;
+      return high * Math.exp(-fall * t);
+    });
+  };
+
+  for (let b = 0; b < beats; b++) {
+    const at = b * beat, rel = b - intro - (tune.lead || 0);
+    const inBar = ((rel % bar) + bar) % bar;
+    const root = tune.bass[Math.max(0, Math.floor(rel / tune.every)) % tune.bass.length];
+    const chord = [root + 12, root + 16, root + 19];
+
+    if (inBar === 0 || inBar === 2 && bar === 4) kick(at);
+    if (bar === 4 ? inBar % 2 === 1 : inBar > 0) noise(at, 0.14, 0.07, 30);   // snare
+    noise(at, 0.04, 0.025, 90);                                              // hi-hat
+    noise(at + beat / 2, 0.04, 0.018, 90);
+
+    add(at, beat * 0.45, 0.13, t => tri(hz(root))(t) * Math.exp(-3 * t));      // bass
+    add(at + beat / 2, beat * 0.4, 0.09, t => tri(hz(root + 7))(t) * Math.exp(-4 * t));
+    chord.forEach((note, i) => {
+      add(at + beat / 2 + i * 0.012, beat * 0.45, 0.035,                     // strum
+        t => (tri(hz(note))(t) + 0.3 * tri(hz(note) * 2)(t)) * Math.exp(-7 * t));
+      add(at, beat, 0.012, t => Math.sin(2 * Math.PI * hz(note) * t));       // pad
+    });
+  }
+}
+
 async function make() {
   const tune = TUNES[$("tune").value], beat = 60 / tune.bpm, syl = syllables();
   if (!syl.length) return;
@@ -164,10 +207,12 @@ async function make() {
   try {
     await load();
     const lines = notesOf($("tune").value);
-    const total = lines.flat().reduce((sum, n) => sum + n[1] * beat, 0);
+    const intro = tune.lead ? 5 : 4;                  // beats before the singing starts
+    const length = lines.flat().reduce((sum, n) => sum + n[1], 0);
+    const total = (intro + length) * beat;
     const mix = new Float32Array(Math.ceil((total + 0.6) * 24000));
-    let at = 0, i = 0, last = "", done = 0;
-    events = [];
+    let at = intro * beat, i = 0, last = "", done = 0;
+    events = [{ t: 0, line: 0, shown: [], index: -1 }];
     for (let line = 0; line < lines.length; line++) {
       const shown = [];                               // syllables visible in this line
       for (const [midi, beats] of lines[line]) {
@@ -187,21 +232,7 @@ async function make() {
         at += beats * beat;
       }
     }
-    // backing: bass plus a soft tick
-    const add = (start, length, hz, volume) => {
-      const from = Math.round(start * 24000);
-      for (let n = 0; n < length * 24000 && from + n < mix.length; n++) {
-        const t = n / 24000;
-        mix[from + n] += volume * Math.asin(Math.sin(2 * Math.PI * hz * t)) * 0.64 *
-          Math.exp(-4 * t) * Math.min(1, t / 0.005);
-      }
-    };
-    for (let b = 0; b * beat < total; b++) {
-      const bar = Math.max(0, Math.floor((b - (tune.lead || 0)) / tune.every));
-      const root = tune.bass[bar % tune.bass.length];
-      add(b * beat, beat * 0.8, 440 * Math.pow(2, (root - 69) / 12), 0.09);
-      add((b + 0.5) * beat, 0.05, 1760, 0.015);
-    }
+    backing(mix, tune, beat, intro, Math.ceil(intro + length - 0.001));
     let peak = 1;
     for (const v of mix) peak = Math.max(peak, Math.abs(v));
     song = ctx.createBuffer(1, mix.length, 24000);
