@@ -96,17 +96,20 @@ async function load() {
   });
 }
 
+async function prepare(sound) {                        // each sound is voiced and measured once
+  if (sounds[sound]) return false;
+  const { input_ids } = voice.tokenizer(sound + ".", { truncation: true });
+  const audio = await voice.generate_from_ids(input_ids, { voice: "af_heart", speed: 0.85 });
+  sounds[sound] = analyze(audio.audio, audio.sampling_rate);
+  return true;
+}
+
 async function sing({ sound, hz, seconds }) {
+  let t = performance.now();
+  const fresh = await prepare(sound), voiced = fresh ? performance.now() - t : 0;
   const key = [sound, hz, seconds].join("|");
   timing = "reused";
   if (!notes[key]) {
-    let t = performance.now(), voiced = 0;
-    if (!sounds[sound]) {                              // each sound is voiced and measured once
-      const { input_ids } = voice.tokenizer(sound + ".", { truncation: true });
-      const audio = await voice.generate_from_ids(input_ids, { voice: "af_heart", speed: 0.85 });
-      sounds[sound] = analyze(audio.audio, audio.sampling_rate);
-      voiced = performance.now() - t;
-    }
     t = performance.now();
     notes[key] = autotune(sounds[sound], hz, seconds);
     timing = "voice " + Math.round(voiced) + " ms, tune " + Math.round(performance.now() - t) + " ms";
@@ -114,11 +117,19 @@ async function sing({ sound, hz, seconds }) {
   return notes[key];
 }
 
-onmessage = async ({ data }) => {
+async function handle(data) {
   try {
-    const clip = data.sound ? await sing(data) : await load();
+    let clip;
+    if (data.prepare) {
+      const t = performance.now();
+      timing = (await prepare(data.sound)) ? "prepared in " + Math.round(performance.now() - t) + " ms" : "";
+    } else clip = data.sound ? await sing(data) : await load();
     postMessage({ id: data.id, clip, timing: data.sound ? timing : "" });
   } catch (e) {
     postMessage({ id: data.id, error: e.message });
   }
-};
+}
+
+// One job at a time: the voice can't do two at once.
+let queue = Promise.resolve();
+onmessage = ({ data }) => { queue = queue.then(() => handle(data)); };

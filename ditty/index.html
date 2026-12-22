@@ -152,7 +152,7 @@ function restart(reason) {
 
 function startWorker() {
   note("starting voice worker");
-  worker = new Worker("worker.js?v=3");
+  worker = new Worker("worker.js?v=4");
   worker.onmessage = ({ data }) => {
     if (data.progress !== undefined) {
       $("status").textContent = "Loading voice: " + Math.round(data.progress) + "%";
@@ -184,13 +184,23 @@ async function load() {
   note("voice ready");
 }
 
-async function soundsFor(text) {
+const said = {};
+let speaking = Promise.resolve();
+function soundsFor(text) {
+  if (!(text in said)) {
+    said[text] = speaking.then(() => pronounce(text));
+    speaking = said[text].catch(() => { delete said[text]; });
+  }
+  return said[text];
+}
+
+async function pronounce(text) {
   const clean = text.toLowerCase().replace(/[^a-z0-9' ]/g, " ").trim();
   if (!clean) return "";
   const slow = setTimeout(() => note("STUCK pronouncing: " + clean), 10000);
-  const said = await lib(clean, "en-us");
+  const result = await lib(clean, "en-us");
   clearTimeout(slow);
-  return said.join(" ").replace(/r/g, "ɹ").replace(/x/g, "k").replace(/ʲ/g, "j").trim();
+  return result.join(" ").replace(/r/g, "ɹ").replace(/x/g, "k").replace(/ʲ/g, "j").trim();
 }
 
 // Let the pronunciation tool say the word, then count the syllables it used.
@@ -251,6 +261,27 @@ function backing(mix, tune, beat, intro, beats) {
   }
 }
 
+// Voice the syllables in the background as soon as a box is finished.
+let making = false, latest = 0;
+async function prepare() {
+  const mine = ++latest, typed = boxes.map(b => b.value.trim()).filter(Boolean);
+  const stale = () => making || mine !== latest;
+  try {
+    await load();
+    const sounds = new Set();
+    for (const text of typed) (await syllablesOf(text)).list.forEach(s => sounds.add(s.sound));
+    let done = 0;
+    for (const sound of sounds) {
+      if (stale()) return;
+      $("status").textContent = "Getting your words ready: " + (++done) + " of " + sounds.size;
+      await ask({ sound, prepare: true });
+    }
+    if (!stale()) $("status").textContent = "Words ready. Tap Make ditty.";
+  } catch (e) {
+    note("prepare failed: " + e.message);
+  }
+}
+
 async function make() {
   const tune = TUNES[$("tune").value], beat = 60 / tune.bpm;
   const typed = boxes.map(b => b.value.trim()).filter(Boolean);
@@ -259,6 +290,7 @@ async function make() {
   ctx = ctx || new AudioContext();
   ctx.resume();
   stop();
+  making = true;
   $("make").disabled = $("play").disabled = true;
   const since = performance.now();
   try {
@@ -308,6 +340,7 @@ async function make() {
     $("status").textContent = "Failed: " + e.message;
   }
   $("make").disabled = false;
+  making = false;
 }
 
 function stop() {
@@ -434,7 +467,9 @@ $("tune").onchange = () => {
   const untouched = boxes.every((b, i) => b.value === TUNES[current].words[i]);
   current = $("tune").value;
   if (untouched) fill(TUNES[current].words);
+  else prepare();
 };
+boxes.forEach(b => b.addEventListener("change", prepare));
 $("make").onclick = make;
 $("play").onclick = play;
 $("share").onclick = share;
