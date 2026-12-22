@@ -87,7 +87,25 @@ const TUNES = {
             ["71 69 71 69 72:.667 71:.333 69:.667 72:.333 67:.667", [43,43,43,48]],
             ["64:.333 64:.667 64:.333 64:.667 64:.333 64:.667 64:.333 64:.667 64:.333 64:.667 64:.333 64:.667 64:.333 64:.667 64:.333 72:2", [43,48,43,48]],
             ["74:.667 72:.333 71:.667 69:.333 67:.667 64:.333 65:.667 66:.333 67:.667 65:.333 64:.667 62:.333 60:2", [53,48,43,48]]],
-    words: ["pizza pasta la la la la la", "Olive Garden la la la la la", "la la la la la la la la la la la la la la la laaaaa", "pizza pasta Olive Garden la la la la la"] }
+    words: ["pizza pasta la la la la la", "Olive Garden la la la la la", "la la la la la la la la la la la la la la la laaaaa", "pizza pasta Olive Garden la la la la la"] },
+  "Jingle: Moon Puffs cereal": { bpm: 126, every: 2,
+    lines: [["62 62:.5 64:.5 67 62 71:.5 71:.5 69 67:2", [43,43,48,43]],
+            ["64 64:.5 66:.5 67 64 69:.5 69:.5 67 62:2", [48,48,50,50]],
+            ["67:.5 67:.5 67 69:.5 69:.5 69 71:.5 71:.5 71 72 71", [43,50,43,48]],
+            ["74 71:.5 67:.5 69 66 67:4", [43,50,43,43]]],
+    words: ["wake up wake up it's time for Moon Puffs", "shiny crunchy sugar in a spoon", "one for you and two for me and three for Dad", "Moon Puffs yeah yeah yeah"] },
+  "Jingle: Turbo Frog toy": { bpm: 138, every: 2,
+    lines: [["64:.5 64:.5 67 64:.5 64:.5 67 69:.5 69:.5 69:.5 69:.5 67:2", [48,48,53,48]],
+            ["65:.5 65:.5 69 65:.5 65:.5 69 71:.5 71:.5 71:.5 71:.5 69:2", [53,53,43,53]],
+            ["72 71:.5 69:.5 67 64 69 67:.5 65:.5 64 62", [48,48,53,43]],
+            ["67 67 69 71 72:4", [43,43,48,48]]],
+    words: ["Turbo Frog Turbo Frog watch him jump and go", "Turbo Frog Turbo Frog faster than your bro", "batteries are not included at all", "only at the mall"] },
+  "Jingle: Crazy Bob's cars": { bpm: 108, every: 2,
+    lines: [["67 64:.5 67:.5 69 67 64:.5 64:.5 62 60:2", [48,53,48,48]],
+            ["65 62:.5 65:.5 67 65 62:.5 62:.5 64 67:2", [50,50,43,43]],
+            ["69:.5 69:.5 69 69 72 67:.5 67:.5 67 67 64", [53,53,48,48]],
+            ["67 67:.5 69:.5 71 74 72:4", [43,43,48,48]]],
+    words: ["Crazy Bob has got a deal for you", "no down payment on a wagon too", "come on down today we're open all night", "down at Bob's on Route Nine"] }
 };
 
 const parse = notes => notes.split(" ").map(n => n.split(":")).map(([m, b]) => [+m, +(b || 1)]);
