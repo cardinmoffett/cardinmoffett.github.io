@@ -83,7 +83,7 @@ function autotune({ x, sr, hop, periods, energy, loud, marks }, hz, seconds) {
   return out;
 }
 
-let voice;
+let voice, timing = "";
 const sounds = {}, notes = {};
 
 async function load() {
@@ -98,13 +98,18 @@ async function load() {
 
 async function sing({ sound, hz, seconds }) {
   const key = [sound, hz, seconds].join("|");
+  timing = "reused";
   if (!notes[key]) {
+    let t = performance.now(), voiced = 0;
     if (!sounds[sound]) {                              // each sound is voiced and measured once
       const { input_ids } = voice.tokenizer(sound + ".", { truncation: true });
       const audio = await voice.generate_from_ids(input_ids, { voice: "af_heart", speed: 0.85 });
       sounds[sound] = analyze(audio.audio, audio.sampling_rate);
+      voiced = performance.now() - t;
     }
+    t = performance.now();
     notes[key] = autotune(sounds[sound], hz, seconds);
+    timing = "voice " + Math.round(voiced) + " ms, tune " + Math.round(performance.now() - t) + " ms";
   }
   return notes[key];
 }
@@ -112,7 +117,7 @@ async function sing({ sound, hz, seconds }) {
 onmessage = async ({ data }) => {
   try {
     const clip = data.sound ? await sing(data) : await load();
-    postMessage({ id: data.id, clip });
+    postMessage({ id: data.id, clip, timing: data.sound ? timing : "" });
   } catch (e) {
     postMessage({ id: data.id, error: e.message });
   }

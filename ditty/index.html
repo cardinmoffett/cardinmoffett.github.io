@@ -25,9 +25,35 @@ small,#status{color:#bbb}
 <small>One box is one line of the song. Leave boxes empty for a shorter ditty. Spell creatively to change how it's sung.</small>
 <button id="make">Make ditty</button>
 <button id="share">Copy share link</button>
+<button id="debug">Copy debug log</button>
 
 <script type="module">
 const $ = id => document.getElementById(id);
+
+// Debug log, saved on the phone as it goes so it survives a freeze or reload.
+let logs = [], previous = [];
+try {
+  previous = JSON.parse(localStorage.getItem("dittyLog") || "[]");
+} catch (e) {}
+function note(message) {
+  logs.push(new Date().toISOString().slice(11, 23) + " " + message);
+  logs = logs.slice(-200);
+  try { localStorage.setItem("dittyLog", JSON.stringify(logs)); } catch (e) {}
+}
+note("page opened | " + navigator.userAgent + " | cores " + navigator.hardwareConcurrency);
+addEventListener("error", e => note("ERROR " + e.message + " line " + e.lineno));
+addEventListener("unhandledrejection", e => note("ERROR " + (e.reason?.message || e.reason)));
+document.addEventListener("visibilitychange", () => note("page " + document.visibilityState));
+
+async function copyLog() {
+  const text = "--- this visit ---\n" + logs.join("\n") + "\n--- previous visit ---\n" + previous.join("\n");
+  try {
+    await navigator.clipboard.writeText(text);
+    $("status").textContent = "Debug log copied.";
+  } catch (e) {
+    prompt("Copy the log:", text);
+  }
+}
 // Each tune has four musical lines: [notes, bass note for every "every" beats].
 // Notes are pitch:beats (beats default to 1).
 const TUNES = {
@@ -98,48 +124,73 @@ function splitSounds(ipa, count) {
 let lib, worker, ready, ctx, song, events = [], started = null, source, nextId = 0;
 const waiting = {};
 
+// If the voice goes quiet for too long, restart it instead of waiting forever.
 function ask(message) {
   return new Promise((resolve, reject) => {
     const id = ++nextId;
-    waiting[id] = { resolve, reject };
+    const w = waiting[id] = { resolve, reject, limit: message.sound ? 60000 : 300000 };
+    watch(id, w);
     worker.postMessage({ id, ...message });
   });
 }
 
+function watch(id, w) {
+  clearTimeout(w.timer);
+  w.timer = setTimeout(() => restart("no answer from the voice after " + w.limit / 1000 + " s"), w.limit);
+}
+
+function restart(reason) {
+  note("RESTART " + reason);
+  if (worker) worker.terminate();
+  worker = ready = null;
+  for (const id in waiting) {
+    clearTimeout(waiting[id].timer);
+    waiting[id].reject(new Error(reason + ". Tap Make ditty again."));
+    delete waiting[id];
+  }
+}
+
 function startWorker() {
-  worker = new Worker("worker.js?v=2");
+  note("starting voice worker");
+  worker = new Worker("worker.js?v=3");
   worker.onmessage = ({ data }) => {
     if (data.progress !== undefined) {
       $("status").textContent = "Loading voice: " + Math.round(data.progress) + "%";
+      for (const id in waiting) watch(id, waiting[id]);      // still downloading
       return;
     }
     const w = waiting[data.id];
+    if (!w) return;
+    clearTimeout(w.timer);
     delete waiting[data.id];
-    if (data.error) w.reject(new Error(data.error));
+    if (data.timing) note("  worker: " + data.timing);
+    if (data.error) { note("ERROR worker: " + data.error); w.reject(new Error(data.error)); }
     else w.resolve(data.clip);
   };
-  worker.onerror = () => {
-    Object.values(waiting).forEach(w => w.reject(new Error("the voice stopped. Reload the page.")));
-    worker = ready = null;
-  };
+  worker.onerror = e => restart("the voice stopped (" + (e.message || "unknown") + ")");
 }
 
 async function load() {
   if (!ready) {
     $("status").textContent = "Loading voice...";
     startWorker();
+    note("loading voice");
     ready = Promise.all([
       import("https://cdn.jsdelivr.net/npm/phonemizer@1.2.1/+esm").then(m => lib = m.phonemize),
       ask({})
     ]).catch(e => { ready = null; throw e; });
   }
   await ready;
+  note("voice ready");
 }
 
 async function soundsFor(text) {
   const clean = text.toLowerCase().replace(/[^a-z0-9' ]/g, " ").trim();
   if (!clean) return "";
-  return (await lib(clean, "en-us")).join(" ").replace(/r/g, "ɹ").replace(/x/g, "k").replace(/ʲ/g, "j").trim();
+  const slow = setTimeout(() => note("STUCK pronouncing: " + clean), 10000);
+  const said = await lib(clean, "en-us");
+  clearTimeout(slow);
+  return said.join(" ").replace(/r/g, "ɹ").replace(/x/g, "k").replace(/ʲ/g, "j").trim();
 }
 
 // Let the pronunciation tool say the word, then count the syllables it used.
@@ -204,6 +255,7 @@ async function make() {
   const tune = TUNES[$("tune").value], beat = 60 / tune.bpm;
   const typed = boxes.map(b => b.value.trim()).filter(Boolean);
   if (!typed.length) return;
+  note("MAKE " + $("tune").value + " " + JSON.stringify(typed));
   ctx = ctx || new AudioContext();
   ctx.resume();
   stop();
@@ -213,6 +265,7 @@ async function make() {
     await load();
     const lines = [];
     for (const text of typed) {
+      note("counting syllables: " + text);
       const line = await syllablesOf(text);
       if (line.list.length) lines.push(line);
     }
@@ -233,12 +286,14 @@ async function make() {
         const [midi, beats] = notes[i], { sound, index } = list[i];
         $("status").textContent = "Singing " + (++done) + " of " + count + "...";
         const hz = 440 * Math.pow(2, (midi - 69) / 12);
+        note("sing " + done + "/" + count + " [" + sound + "] " + Math.round(hz) + " Hz " + (beats * beat).toFixed(2) + " s");
         const clip = await ask({ sound, hz, seconds: beats * beat * 0.95 });
         mix.set(clip.subarray(0, mix.length - Math.round(at * 24000)), Math.round(at * 24000));
         events.push({ t: at, line: n, shown: words.slice(0, index + 1), index, step: i });
         at += beats * beat;
       }
     }
+    note("adding band");
     const bass = phrases.flatMap(p => p[1]);
     backing(mix, { ...tune, bass }, beat, intro, Math.ceil(intro + length - 0.01));
     let peak = 1;
@@ -247,8 +302,10 @@ async function make() {
     song.getChannelData(0).set(mix.map(v => v / peak));
     $("status").textContent = "Ready in " + Math.round((performance.now() - since) / 1000) + " s. Tap Play.";
     $("play").disabled = false;
+    note("ready in " + ((performance.now() - since) / 1000).toFixed(1) + " s | audio " + ctx.state);
     draw(0);
   } catch (e) {
+    note("FAILED " + e.message);
     $("status").textContent = "Failed: " + e.message;
   }
   $("make").disabled = false;
@@ -262,6 +319,7 @@ function stop() {
 function play() {
   if (navigator.audioSession) navigator.audioSession.type = "playback";
   ctx.resume();
+  note("play | audio " + ctx.state);
   stop();
   source = ctx.createBufferSource();
   source.buffer = song;
@@ -375,6 +433,7 @@ $("tune").onchange = () => {
 $("make").onclick = make;
 $("play").onclick = play;
 $("share").onclick = share;
+$("debug").onclick = copyLog;
 window.onhashchange = () => location.reload();
 // Turn off the old "turbo" helper if this phone still has it.
 navigator.serviceWorker?.getRegistrations().then(list => list.forEach(r => {
