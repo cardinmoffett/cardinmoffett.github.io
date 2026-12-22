@@ -3,22 +3,28 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ditty voice test</title>
+<title>Our Little Ditty</title>
 <style>
-body{margin:0 auto;padding:16px;max-width:480px;background:#17122b;color:#fff;font:16px system-ui,sans-serif}
-button{width:100%;font:inherit;font-weight:700;padding:14px;margin:8px 0;border:0;border-radius:10px;background:#ff4f87;color:#fff}
+body{margin:0 auto;padding:12px;max-width:480px;background:#17122b;color:#fff;font:16px system-ui,sans-serif}
+canvas{width:100%;border-radius:14px;background:#000;display:block}
+select,textarea,button{width:100%;box-sizing:border-box;font:inherit;padding:12px;margin:5px 0;border:0;border-radius:10px}
+button{font-weight:700;background:#ff4f87;color:#fff}
 button:disabled{opacity:.4}
-#word{height:160px;display:flex;align-items:center;justify-content:center;background:#000;border-radius:14px;font-size:56px;font-weight:800;color:#ffe14d}
-#word span{animation:pop .25s ease-out}
-@keyframes pop{from{transform:scale(.3) rotate(-10deg)}to{transform:scale(1)}}
-#log{white-space:pre-wrap;color:#bbb}
+small,#status{color:#bbb}
+#grid span{display:inline-block;background:#2c2450;border-radius:6px;padding:3px 7px;margin:2px;min-width:18px;text-align:center}
 </style>
 </head>
 <body>
-<div id="word">ditty</div>
-<button id="make">1. Load voice and make ditty</button>
-<button id="play" disabled>2. Play</button>
-<div id="log">First run downloads about 90 MB. Use Wi-Fi and keep this page open.</div>
+<canvas id="video" width="720" height="720"></canvas>
+<button id="play" disabled>Play</button>
+<div id="status">Pick a tune, write your words, tap Make.</div>
+<select id="tune"></select>
+<textarea id="words" rows="5" autocapitalize="off"></textarea>
+<small>One word or hyphen part per note. _ holds the last sound. word=sound fixes pronunciation.</small>
+<div id="grid"></div>
+<div id="count"></div>
+<button id="make">Make ditty</button>
+<button id="share">Copy share link</button>
 
 <script>
 // Auto-tune: cut the voice into pitch-sized grains and re-space them at the note's pitch.
@@ -104,74 +110,301 @@ function autotune(x, sr, hz, seconds) {
 
 <script type="module">
 const $ = id => document.getElementById(id);
-// [word shown, sound (phonetic spelling), MIDI note, beats]
-const SONG = [
-  ["hap", "hˈæ", 60, 0.75], ["py", "pˌi", 60, 0.25], ["birth", "bˈɜːθ", 62, 1],
-  ["day", "dˌeɪ", 60, 1], ["to", "tˈuː", 65, 1], ["you", "jˈuː", 64, 2]
-];
-const BEAT = 60 / 105;
-let ctx, song, timers = [];
-const log = msg => $("log").textContent += "\n" + msg;
-const seconds = since => ((performance.now() - since) / 1000).toFixed(1) + " s";
-
-$("make").onclick = async () => {
-  $("make").disabled = true;
-  ctx = ctx || new AudioContext();
-  try {
-    let since = performance.now(), shown = -1;
-    log("Loading voice...");
-    const { KokoroTTS } = await import("https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm");
-    const tts = await KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX", {
-      dtype: "q8", device: "wasm",
-      progress_callback: p => {
-        if (p.status !== "progress" || !p.file.endsWith(".onnx")) return;
-        const step = Math.floor(p.progress / 25);
-        if (step > shown) { shown = step; log("Downloading: " + Math.round(p.progress) + "%"); }
-      }
-    });
-    log("Voice loaded in " + seconds(since));
-
-    since = performance.now();
-    const total = SONG.reduce((sum, n) => sum + n[3] * BEAT, 0);
-    const mix = new Float32Array(Math.ceil((total + 0.5) * 24000));
-    let at = 0;
-    for (const [word, sound, midi, beats] of SONG) {
-      const { input_ids } = tts.tokenizer(sound + ".", { truncation: true });
-      const audio = await tts.generate_from_ids(input_ids, { voice: "af_heart", speed: 0.85 });
-      const hz = 440 * Math.pow(2, (midi - 69) / 12);
-      mix.set(autotune(audio.audio, audio.sampling_rate, hz, beats * BEAT * 0.95), Math.round(at * 24000));
-      at += beats * BEAT;
-      log("Sang \"" + word + "\"");
-    }
-    song = ctx.createBuffer(1, mix.length, 24000);
-    song.getChannelData(0).set(mix);
-    log("Ditty made in " + seconds(since) + ". Tap Play.");
-    $("play").disabled = false;
-  } catch (e) {
-    log("Failed: " + e.message);
-    $("make").disabled = false;
-  }
+// Notes are pitch:beats (beats default to 1). "|" ends a line. Bass changes every "every" beats.
+const TUNES = {
+  "Happy Birthday": { bpm: 105, every: 3, lead: 1, bass: [41,36,36,41,41,46,41,41],
+    notes: "60:.75 60:.25 62 60 65 64:2 | 60:.75 60:.25 62 60 67 65:2 | 60:.75 60:.25 72 69 65 64 62:2 | 70:.75 70:.25 69 65 67 65:3",
+    words: "hap-py birth-day to you\nhap-py birth-day to you\nhap-py birth-day dear bud-dy\nhap-py birth-day to you" },
+  "Twinkle Twinkle": { bpm: 100, every: 2, bass: [48,48,53,48,53,48,43,48],
+    notes: "60 60 67 67 69 69 67:2 | 65 65 64 64 62 62 60:2",
+    words: "ti-ny lit-tle tel-e-phone\nsing a song for me at home" },
+  "Jingle Bells": { bpm: 130, every: 4, bass: [48,48,48,48,53,48,50,43],
+    notes: "64 64 64:2 | 64 64 64:2 | 64 67 60:1.5 62:.5 64:4 | 65 65 65:1.5 65:.5 65 | 64 64 64:.5 64:.5 64 62 62 64 62:2 67:2",
+    words: "dit-ty time\ndit-ty time\nsing it all the day\noh what joy to make\nmy phone sing ver-y sil-ly things o-kay" },
+  "Ode to Joy": { bpm: 110, every: 4, bass: [48,43,48,43,48,43,48,48],
+    notes: "64 64 65 67 67 65 64 62 60 60 62 64 64:1.5 62:.5 62:2 | 64 64 65 67 67 65 64 62 60 60 62 64 62:1.5 60:.5 60:2",
+    words: "i am sing-ing you a dit-ty on my ver-y lit-tle phone\nand i real-ly hope you like it cause i made it just for you" },
+  "Row Your Boat": { bpm: 90, every: 2, bass: [48,48,48,48,48,48,43,48],
+    notes: "60 60 60:.67 62:.33 64 | 64:.67 62:.33 64:.67 65:.33 67:2 | 72:.33 72:.33 72:.34 67:.33 67:.33 67:.34 64:.33 64:.33 64:.34 60:.33 60:.33 60:.34 | 67:.67 65:.33 64:.67 62:.33 60:2",
+    words: "sing sing sing a song\nloud-ly in the hall\nbing bong bing bong bing bong bing bong bing bong bing bong\nthat is all for now" }
 };
 
-$("play").onclick = () => {
+const notesOf = name => TUNES[name].notes.split("|")
+  .map(l => l.trim().split(/\s+/).map(n => n.split(":")).map(([m, b]) => [+m, +(b || 1)]));
+
+// Turn the typed text into syllables. Each one remembers its word.
+function syllables() {
+  const list = [];
+  $("words").value.trim().split(/\s+/).filter(Boolean).forEach((word, w) => {
+    const parts = word.split("-").filter(Boolean).map(p => p.split("="));
+    const whole = parts.map(p => p[0]).join("");
+    parts.forEach(([show, say], i) => list.push({ show, say, word: w, whole, part: i, of: parts.length }));
+  });
+  return list;
+}
+
+function preview() {
+  const syl = syllables();
+  let i = 0;
+  $("grid").innerHTML = "";
+  for (const line of notesOf($("tune").value)) {
+    const row = document.createElement("div");
+    for (const note of line) {
+      const box = document.createElement("span");
+      box.textContent = syl[i] ? syl[i].show : "·";
+      i++;
+      row.appendChild(box);
+    }
+    $("grid").appendChild(row);
+  }
+  const d = syl.length - i;
+  $("count").textContent = d === 0 ? "Fits perfectly!" :
+    d > 0 ? d + " syllables too many (they get left off)" : -d + " notes still empty";
+}
+
+// Pronounce a whole word, then cut its sounds into the number of parts you typed.
+function splitSounds(ipa, count) {
+  const vowels = [...ipa.matchAll(/[aeiouæɑɒɔəɛɜɪʊʌɚɝɐᵻ][aeiouæɑɒɔəɛɜɪʊʌɚɝɐᵻː]*/g)];
+  if (vowels.length !== count) return null;
+  const cuts = [0];
+  for (let i = 1; i < count; i++) {
+    const from = vowels[i - 1].index + vowels[i - 1][0].length, to = vowels[i].index;
+    const gap = ipa.slice(from, to), sounds = gap.replace(/[ˈˌ]/g, "");
+    const marks = gap.length - gap.replace(/[ˈˌ]+$/, "").length;   // stress stays with its vowel
+    let cut = to - marks;
+    if (sounds && !sounds.endsWith("ŋ")) cut -= /(tʃ|dʒ)$/.test(sounds) ? 2 : 1;
+    cuts.push(cut);
+  }
+  return cuts.map((c, i) => ipa.slice(c, cuts[i + 1]));
+}
+
+let lib, voice, ctx, song, events = [], started = null, source;
+const clips = {};
+
+async function load() {
+  if (voice) return;
+  $("status").textContent = "Loading voice...";
+  const [{ KokoroTTS }, { phonemize }] = await Promise.all([
+    import("https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm"),
+    import("https://cdn.jsdelivr.net/npm/phonemizer@1.2.1/+esm")
+  ]);
+  lib = phonemize;
+  voice = await KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX", {
+    dtype: "q8", device: "wasm",
+    progress_callback: p => {
+      if (p.status === "progress" && p.file.endsWith(".onnx"))
+        $("status").textContent = "Loading voice: " + Math.round(p.progress) + "%";
+    }
+  });
+}
+
+async function soundsFor(text) {
+  const clean = text.toLowerCase().replace(/[^a-z' ]/g, "");
+  if (!clean) return "";
+  return (await lib(clean, "en-us")).join(" ").replace(/r/g, "ɹ").replace(/x/g, "k").replace(/ʲ/g, "j").trim();
+}
+
+async function soundOf(s) {
+  if (s.say) return soundsFor(s.say);
+  if (s.of > 1) {
+    const pieces = splitSounds(await soundsFor(s.whole), s.of);
+    if (pieces) return pieces[s.part];
+  }
+  return soundsFor(s.show);
+}
+
+async function raw(sound) {
+  if (!clips[sound]) {
+    const { input_ids } = voice.tokenizer(sound + ".", { truncation: true });
+    clips[sound] = await voice.generate_from_ids(input_ids, { voice: "af_heart", speed: 0.85 });
+  }
+  return clips[sound];
+}
+
+async function make() {
+  const tune = TUNES[$("tune").value], beat = 60 / tune.bpm, syl = syllables();
+  if (!syl.length) return;
+  ctx = ctx || new AudioContext();
+  ctx.resume();
+  stop();
+  $("make").disabled = $("play").disabled = true;
+  try {
+    await load();
+    const lines = notesOf($("tune").value);
+    const total = lines.flat().reduce((sum, n) => sum + n[1] * beat, 0);
+    const mix = new Float32Array(Math.ceil((total + 0.6) * 24000));
+    let at = 0, i = 0, last = "", done = 0;
+    events = [];
+    for (let line = 0; line < lines.length; line++) {
+      const shown = [];                               // syllables visible in this line
+      for (const [midi, beats] of lines[line]) {
+        const s = syl[i++];
+        $("status").textContent = "Singing " + (++done) + " of " + lines.flat().length + "...";
+        let index = shown.length - 1;
+        if (s && s.show !== "_") {
+          index = shown.push(s) - 1;
+          last = await soundOf(s);
+        }
+        if (s && last) {
+          const audio = await raw(last);
+          const hz = 440 * Math.pow(2, (midi - 69) / 12);
+          const clip = autotune(audio.audio, audio.sampling_rate, hz, beats * beat * 0.95);
+          mix.set(clip.subarray(0, mix.length - Math.round(at * 24000)), Math.round(at * 24000));
+        }
+        events.push({ t: at, len: beats * beat, line, shown, index });
+        at += beats * beat;
+        await new Promise(r => setTimeout(r));        // let the screen update
+      }
+    }
+    // backing: bass plus a soft tick
+    const add = (start, length, hz, volume) => {
+      const from = Math.round(start * 24000);
+      for (let n = 0; n < length * 24000 && from + n < mix.length; n++) {
+        const t = n / 24000;
+        mix[from + n] += volume * Math.asin(Math.sin(2 * Math.PI * hz * t)) * 0.64 *
+          Math.exp(-4 * t) * Math.min(1, t / 0.005);
+      }
+    };
+    for (let b = 0; b * beat < total; b++) {
+      const bar = Math.max(0, Math.floor((b - (tune.lead || 0)) / tune.every));
+      const root = tune.bass[bar % tune.bass.length];
+      add(b * beat, beat * 0.8, 440 * Math.pow(2, (root - 69) / 12), 0.09);
+      add((b + 0.5) * beat, 0.05, 1760, 0.015);
+    }
+    let peak = 1;
+    for (const v of mix) peak = Math.max(peak, Math.abs(v));
+    song = ctx.createBuffer(1, mix.length, 24000);
+    song.getChannelData(0).set(mix.map(v => v / peak));
+    $("status").textContent = "Ready. Tap Play.";
+    $("play").disabled = false;
+    draw(0);
+  } catch (e) {
+    $("status").textContent = "Failed: " + e.message;
+  }
+  $("make").disabled = false;
+}
+
+function stop() {
+  if (source) { source.onended = null; source.stop(); source = null; }
+  started = null;
+}
+
+function play() {
   if (navigator.audioSession) navigator.audioSession.type = "playback";
   ctx.resume();
-  timers.forEach(clearTimeout);
-  const src = ctx.createBufferSource();
-  src.buffer = song;
-  src.connect(ctx.destination);
-  src.start(ctx.currentTime + 0.1);
-  let at = 0.1;
-  timers = SONG.map(([word, , , beats]) => {
-    const timer = setTimeout(() => {
-      const span = document.createElement("span");
-      span.textContent = word;
-      $("word").replaceChildren(span);
-    }, at * 1000);
-    at += beats * BEAT;
-    return timer;
+  stop();
+  source = ctx.createBufferSource();
+  source.buffer = song;
+  source.connect(ctx.destination);
+  started = ctx.currentTime + 0.1;
+  source.start(started);
+  source.onended = () => { started = null; draw(song.duration); };
+  const tick = () => {
+    if (started === null) return;
+    draw(ctx.currentTime - started);
+    requestAnimationFrame(tick);
+  };
+  tick();
+}
+
+// The lyric video: one line at a time, each syllable pops in as it is sung.
+const g = $("video").getContext("2d");
+const COLORS = ["#5b2a86", "#0f6b78", "#a8324a", "#1f4e9c", "#8a4b0f"];
+function draw(time) {
+  let e = events[0];
+  for (const next of events) if (next.t <= time) e = next;
+  if (!e) return;
+  const age = Math.max(0, time - e.t);
+  g.fillStyle = COLORS[e.line % COLORS.length];
+  g.fillRect(0, 0, 720, 720);
+  g.fillStyle = "#ffffff18";
+  for (let i = 0; i < 9; i++) {                        // drifting bubbles
+    g.beginPath();
+    g.arc((i * 263) % 720, 760 - ((time * (30 + i * 8) + i * 190) % 820), 18 + i * 5, 0, 7);
+    g.fill();
+  }
+  g.font = "900 76px system-ui, sans-serif";
+  g.textBaseline = "middle";
+  const words = [];                                    // group syllables so words stay together
+  e.shown.forEach((s, i) => {
+    const w = words[words.length - 1];
+    if (w && w.id === s.word) w.items.push([s, i]);
+    else words.push({ id: s.word, items: [[s, i]] });
   });
-};
+  const rows = [[]];
+  let width = 0;
+  for (const w of words) {
+    w.width = w.items.reduce((sum, [s]) => sum + g.measureText(s.show).width, 0);
+    if (width + w.width > 660 && width) { rows.push([]); width = 0; }
+    rows[rows.length - 1].push(w);
+    width += w.width + 26;
+  }
+  rows.forEach((row, r) => {
+    let x = 360 - (row.reduce((sum, w) => sum + w.width + 26, -26)) / 2;
+    const y = 360 + (r - (rows.length - 1) / 2) * 105;
+    for (const w of row) {
+      for (const [s, i] of w.items) {
+        const wide = g.measureText(s.show).width, now = i === e.index;
+        const pop = now ? 1.15 + 0.6 * Math.exp(-age * 12) * Math.cos(age * 25) : 1;
+        g.save();
+        g.translate(x + wide / 2, y - (now ? 14 * Math.exp(-age * 5) : 0));
+        g.rotate(now ? (i % 2 ? 0.09 : -0.09) : 0);
+        g.scale(pop, pop);
+        g.textAlign = "center";
+        g.lineWidth = 10;
+        g.strokeStyle = "#0008";
+        g.strokeText(s.show, 0, 0);
+        g.fillStyle = now ? "#ffe14d" : "#fff";
+        if (i <= e.index) g.fillText(s.show, 0, 0);
+        g.restore();
+        x += wide;
+      }
+      x += 26;
+    }
+  });
+}
+
+function title(text) {
+  g.fillStyle = "#000";
+  g.fillRect(0, 0, 720, 720);
+  g.fillStyle = "#ffe14d";
+  g.font = "900 90px system-ui, sans-serif";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText(text, 360, 360);
+}
+
+// The share link carries the tune and words after the #, which is not sent to the web server.
+async function share() {
+  const link = location.href.split("#")[0] + "#" +
+    encodeURIComponent(JSON.stringify([$("tune").value, $("words").value]));
+  try {
+    await navigator.clipboard.writeText(link);
+    $("status").textContent = "Link copied. Paste it to your friend.";
+  } catch (e) {
+    prompt("Copy this link:", link);
+  }
+}
+
+function open() {
+  for (const name in TUNES) $("tune").add(new Option(name));
+  let shared;
+  try { shared = JSON.parse(decodeURIComponent(location.hash.slice(1))); } catch (e) {}
+  const known = shared && TUNES[shared[0]];
+  if (known) { $("tune").value = shared[0]; $("words").value = shared[1]; }
+  else $("words").value = TUNES[$("tune").value].words;
+  preview();
+  title(known ? "for you!" : "ditty");
+  if (known) $("status").textContent = "Someone sent you a ditty! Tap Make ditty.";
+}
+
+$("tune").onchange = () => { $("words").value = TUNES[$("tune").value].words; preview(); };
+$("words").oninput = preview;
+$("make").onclick = make;
+$("play").onclick = play;
+$("share").onclick = share;
+window.onhashchange = () => location.reload();
+open();
 </script>
 </body>
 </html>
