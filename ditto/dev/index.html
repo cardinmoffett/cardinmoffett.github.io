@@ -61,7 +61,7 @@ button:disabled{opacity:.4}
 <button id="own">Make your own</button>
 <div id="toast" role="status" hidden></div>
 
-<script src="video.js?v=7"></script>
+<script src="video.js?v=8"></script>
 <script type="module">
 const $ = id => document.getElementById(id);
 
@@ -625,7 +625,7 @@ async function make() {
   const since = performance.now();
   try {
     const name = $("tune").value, pictures = Video.load(name, SERVER);
-    const found = photos.length ? Promise.resolve([]) : surprise(typed);   // your own photos mean no surprises
+    const found = surprise(typed);                                           // joins in with your own photos too
     await load();
     const floor = furthest;                           // whatever loading the voice used up
     const lines = [];
@@ -758,7 +758,7 @@ async function shareLink() {
   try {
     if (photos.length) {
       for (const p of photos) await upload(p);
-      song = JSON.stringify([...words, photos.map(p => p.id)]);
+      song = JSON.stringify([...words, photos.map(p => p.id), boxes.map(b => b.value.trim()).filter(Boolean).map(l => picked[lineKey(l)] || "")]);
     } else {
       const chosen = boxes.map(b => b.value.trim()).filter(Boolean).map(l => picked[lineKey(l)] || "");
       if (chosen.some(Boolean)) song = JSON.stringify([...words, [], chosen]);
@@ -830,8 +830,8 @@ async function start() {
     } catch (e) { note("a photo did not load: " + e.message); }
   }
   showPhotos();
-  if (known && shared[3]) {                          // the GIFs the sender saw
-    [].concat(shared[1]).map(l => l.trim()).filter(Boolean).forEach((l, i) => picked[lineKey(l)] = shared[3][i] || "");
+  if (known) {                                       // only the GIFs the sender saw, never new ones
+    [].concat(shared[1]).map(l => l.trim()).filter(Boolean).forEach((l, i) => picked[lineKey(l)] = (shared[3] || [])[i] || "");
   }
   const blank = location.search === "?new";         // came from "Make your own"
   fill(known ? [].concat(shared[1]).join("\n").split("\n") : blank ? [] : TUNES[$("tune").value].words);

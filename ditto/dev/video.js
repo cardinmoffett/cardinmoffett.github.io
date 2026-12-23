@@ -345,9 +345,20 @@ function setPhotos(list) {
   });
 }
 // If you picked any, the video uses only those, taking turns every half line.
-function mineFor(w) {
-  const half = words.filter(x => x.line === w.line).length / 2;
-  return mine[(w.line * 2 + (w.index >= Math.floor(half) ? 1 : 0)) % mine.length];
+// A surprise GIF takes the second half of each line. If you added pictures it takes every other
+// line instead, and only if that still leaves room for all of them.
+const late = w => w.index >= Math.floor(words.filter(x => x.line === w.line).length / 2);
+function gifLine(line) {
+  if (!IMG["gif" + line]) return false;
+  if (!mine.length) return true;
+  const lines = [...new Set(words.map(x => x.line))];
+  const taken = lines.filter(l => l % 2 === 0 && IMG["gif" + l]).length;
+  return line % 2 === 0 && lines.length * 2 - taken >= mine.length;
+}
+function mineFor(w) {                              // your pictures, in turn, in the slots the GIFs leave
+  let before = 0;
+  for (let l = 0; l < w.line; l++) if (gifLine(l)) before++;
+  return mine[(w.line * 2 + (late(w) ? 1 : 0) - before) % mine.length];
 }
 
 // ---- surprise GIFs, one for each line ----
@@ -398,7 +409,9 @@ function background(scene, t, a) {
 
 // Every word at once, in short rows justified to the same width.
 function finale(t, a) {
-  const pics = (mine.length ? mine : [...found, ...pictureNames(theme)]).filter(k => SHOTS[k] && IMG[k]);
+  // your pictures outnumber the GIFs at least two to one
+  const blend = mine.length ? [...Array.from({ length: Math.max(mine.length, found.length * 2) }, (_, i) => mine[i % mine.length]), ...found] : [];
+  const pics = (mine.length ? blend : [...found, ...pictureNames(theme)]).filter(k => SHOTS[k] && IMG[k]);
   if (!pics.length) DRAWN[theme.spare](t);
   else if (pics.length < (mine.length ? 2 : 3) || theme.calm && !mine.length) shot(pics[0], t, a, true);
   else {                                          // a sliding wall of the song's pictures
@@ -460,9 +473,8 @@ function scenery(t) {
   }
   g.translate(-360, -360);
   const own = mine.length ? mineFor(w) : null;
-  // Without your own photos, a surprise GIF takes the second half of each line.
-  const gif = "gif" + w.line, late = w.index >= Math.floor(words.filter(x => x.line === w.line).length / 2);
-  const current = own ? [own] : IMG[gif] && late ? [gif] : theme.scenes[scene.number % theme.scenes.length], photoScene = !!(SHOTS[current[0]] && IMG[current[0]]);
+  const gif = "gif" + w.line, surprised = late(w) && gifLine(w.line);
+  const current = surprised ? [gif] : own ? [own] : theme.scenes[scene.number % theme.scenes.length], photoScene = !!(SHOTS[current[0]] && IMG[current[0]]);
   const extra = background(current, t, t - scene.since);
   g.restore();
   if (theme.tint) flat(theme.tint);
