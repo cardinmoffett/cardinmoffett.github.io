@@ -28,7 +28,7 @@ button:disabled{opacity:.4}
 </style>
 </head>
 <body>
-<script>if (location.hash.length > 1) document.documentElement.classList.add("card")</script>
+<script>if (location.hash.length > 1 || location.search.startsWith("?s=")) document.documentElement.classList.add("card")</script>
 <canvas id="video" width="720" height="720"></canvas>
 <select id="tune" aria-label="Song"></select>
 <input class="line" placeholder="Line 1" autocapitalize="off">
@@ -167,7 +167,8 @@ function splitSounds(ipa, count) {
   return cuts.map((c, i) => ipa.slice(c, cuts[i + 1]));
 }
 
-let lib, worker, ready, ctx, song, events = [], started = null, source, nextId = 0;
+let lib, worker, ready, events = [], playing = false, nextId = 0;
+const player = new Audio();
 const waiting = {};
 
 // If the voice goes quiet for too long, restart it instead of waiting forever.
@@ -321,12 +322,12 @@ function refresh() {
   if (making) return;
   const fresh = built === signature(), button = $("main");
   button.classList.remove("busy");
-  button.textContent = started !== null ? "\u25A0 Stop"
+  button.textContent = playing ? "\u25A0 Stop"
     : fresh ? (card && heard ? "\u25B6 Play again" : "\u25B6 Play")
     : failed ? "Try again" : card ? "Loading\u2026"
     : made === $("tune").value ? "Update" : "Generate";
-  $("own").classList.toggle("show", card && heard && started === null);
-  button.disabled = started === null && !fresh && !boxes.some(b => b.value.trim());
+  $("own").classList.toggle("show", card && heard && !playing);
+  button.disabled = !playing && !fresh && !boxes.some(b => b.value.trim());
   $("share").hidden = !fresh;
 }
 
@@ -358,8 +359,6 @@ async function make() {
   const typed = boxes.map(b => b.value.trim()).filter(Boolean);
   if (!typed.length) return;
   note("MAKE " + $("tune").value + " " + JSON.stringify(typed));
-  ctx = ctx || new AudioContext();
-  ctx.resume();
   stop();
   making = true;
   built = null;
@@ -413,10 +412,11 @@ async function make() {
     backing(mix, { ...tune, bass }, beat, intro, Math.ceil(intro + length - 0.01));
     let peak = 1;
     for (const v of mix) peak = Math.max(peak, Math.abs(v));
-    song = mix.map(v => v / peak);
+    URL.revokeObjectURL(player.src);
+    player.src = URL.createObjectURL(wav(mix.map(v => v / peak)));
     built = wanted;
     made = JSON.parse(wanted)[0];
-    note("ready in " + ((performance.now() - since) / 1000).toFixed(1) + " s | audio " + ctx.state);
+    note("ready in " + ((performance.now() - since) / 1000).toFixed(1) + " s");
     title(card ? "for you!" : "ditto");
   } catch (e) {
     note("FAILED " + e.message);
@@ -426,38 +426,44 @@ async function make() {
   refresh();
 }
 
+// The finished song as a WAV file, 16-bit mono.
+function wav(samples) {
+  const view = new DataView(new ArrayBuffer(44 + samples.length * 2));
+  const text = (at, value) => [...value].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+  const long = (at, value) => view.setUint32(at, value, true);
+  const short = (at, value) => view.setUint16(at, value, true);
+  text(0, "RIFF"); long(4, 36 + samples.length * 2); text(8, "WAVEfmt ");
+  long(16, 16); short(20, 1); short(22, 1); long(24, 24000); long(28, 48000); short(32, 2); short(34, 16);
+  text(36, "data"); long(40, samples.length * 2);
+  samples.forEach((v, i) => view.setInt16(44 + i * 2, v * 32767, true));
+  return new Blob([view], { type: "audio/wav" });
+}
+
 function stop() {
-  if (source) { source.onended = null; source.stop(); source = null; }
-  started = null;
+  if (playing) player.pause();
+  playing = false;
   refresh();
 }
 
 function play() {
   if (navigator.audioSession) navigator.audioSession.type = "playback";
-  stop();
-  // iPhones can leave old audio stalled (say, after switching apps), so start fresh every time.
-  if (ctx) ctx.close().catch(() => {});
-  const audio = ctx = new AudioContext();
-  audio.resume();
-  note("play | audio " + audio.state);
-  setTimeout(() => note("after 1 s: audio " + audio.state + ", clock " + audio.currentTime.toFixed(2)), 1000);
-  const buffer = audio.createBuffer(1, song.length, 24000);
-  buffer.getChannelData(0).set(song);
-  source = audio.createBufferSource();
-  source.buffer = buffer;
-  source.connect(ctx.destination);
-  started = ctx.currentTime + 0.1;
-  source.start(started);
-  source.onended = () => { started = null; heard = true; draw(buffer.duration); refresh(); };
+  player.currentTime = 0;
+  playing = true;
+  note("play");
+  player.play().catch(e => { note("play failed: " + e.message); stop(); });
   $("own").classList.remove("show");
   refresh();
   const tick = () => {
-    if (started === null) return;
-    draw(ctx.currentTime - started);
+    if (!playing) return;
+    draw(player.currentTime);
     requestAnimationFrame(tick);
   };
   tick();
 }
+
+player.onended = () => { playing = false; heard = true; draw(player.duration); refresh(); };
+// A phone call or another app can pause it from outside.
+player.onpause = () => { if (playing && player.paused && !player.ended) stop(); };
 
 // The lyric video: one line at a time, each syllable pops in as it is sung.
 const g = $("video").getContext("2d");
@@ -521,24 +527,84 @@ function title(text) {
   g.fillText(text, 360, 360);
 }
 
-// The share link carries the tune and words after the #, which is not sent to the web server.
-async function share() {
-  const link = location.origin + location.pathname + "#" +
-    encodeURIComponent(JSON.stringify([$("tune").value, boxes.map(b => b.value)]));
+// Sharing saves the words on the server and copies a short link to them.
+// If saving fails, the link carries the words itself, after the #.
+const SERVER = "https://cardinmoffett-github-io-786820832148.europe-west1.run.app";
+
+async function server(path, options = {}) {
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 20000);
   try {
-    await navigator.clipboard.writeText(link);
+    const response = await fetch(SERVER + path, { ...options, signal: stop.signal });
+    if (!response.ok) throw new Error("server said " + response.status);
+    return await response.text();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function shareLink() {
+  const song = JSON.stringify([$("tune").value, boxes.map(b => b.value)]);
+  const here = location.origin + location.pathname;
+  try {
+    return here + "?s=" + await server("/song", { method: "POST", body: song });
+  } catch (e) {
+    note("could not save the song: " + e.message);
+    return here + "#" + encodeURIComponent(song);
+  }
+}
+
+async function share() {
+  const link = shareLink();
+  $("share").disabled = true;
+  try {
+    // iPhones only allow copying right at the tap, so hand over the link as a promise.
+    if (window.ClipboardItem) {
+      await navigator.clipboard.write([new ClipboardItem({
+        "text/plain": link.then(text => new Blob([text], { type: "text/plain" })) })]);
+    } else {
+      await navigator.clipboard.writeText(await link);
+    }
     copied($("share"));
   } catch (e) {
-    prompt("Copy this link:", link);
+    note("copy failed: " + e.message);
+    prompt("Copy this link:", await link);
   }
+  $("share").disabled = false;
 }
 
 const fill = words => boxes.forEach((b, i) => b.value = words[i] || "");
 
-function start() {
+async function savedSong(id) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return JSON.parse(await server("/song?id=" + encodeURIComponent(id)));
+    } catch (e) {
+      note("loading the song, attempt " + attempt + ": " + e.message);
+      if (attempt === 4) throw e;
+      await new Promise(next => setTimeout(next, attempt * 2000));
+    }
+  }
+}
+
+async function start() {
   for (const name in TUNES) $("tune").add(new Option(name));
+  const id = new URLSearchParams(location.search).get("s");
   let shared;
-  try { shared = JSON.parse(decodeURIComponent(location.hash.slice(1))); } catch (e) {}
+  if (id) {
+    $("main").textContent = "Loading\u2026";
+    $("main").disabled = true;
+    title("for you!");
+    try {
+      shared = await savedSong(id);
+    } catch (e) {
+      $("main").textContent = "Try again";
+      $("main").disabled = false;
+      $("main").onclick = () => location.reload();
+      return false;
+    }
+  } else {
+    try { shared = JSON.parse(decodeURIComponent(location.hash.slice(1))); } catch (e) {}
+  }
   const known = shared && TUNES[shared[0]];
   if (known) $("tune").value = shared[0];
   const blank = location.search === "?new";         // came from "Make your own"
@@ -546,6 +612,7 @@ function start() {
   title(known ? "for you!" : "ditto");
   card = !!known;
   document.documentElement.classList.toggle("card", card);
+  return true;
 }
 
 // Picking a tune always brings in that tune's own words.
@@ -558,7 +625,7 @@ $("tune").onchange = () => {
 boxes.forEach(b => b.addEventListener("change", prepare));
 boxes.forEach(b => b.addEventListener("input", () => { failed = false; refresh(); }));
 $("own").onclick = () => { stop(); location.href = location.pathname + "?new"; };
-$("main").onclick = () => started !== null ? stop() : built === signature() ? play() : make();
+$("main").onclick = () => playing ? stop() : built === signature() ? play() : make();
 $("share").onclick = share;
 // Hold the video for a second to copy the debug log.
 let pressed = 0;
@@ -571,10 +638,12 @@ window.onhashchange = () => location.reload();
 navigator.serviceWorker?.getRegistrations().then(list => list.forEach(r => {
   if (r.scope === new URL("./", location.href).href) r.unregister();
 }));
-start();
-refresh();
-if (card) make();                                  // get the song ready while they look
-else load().catch(e => note("could not reach the voice server yet: " + e.message));
+start().then(ok => {
+  if (!ok) return;
+  refresh();
+  if (card) make();                                // get the song ready while they look
+  else load().catch(e => note("could not reach the voice server yet: " + e.message));
+});
 </script>
 </body>
 </html>
