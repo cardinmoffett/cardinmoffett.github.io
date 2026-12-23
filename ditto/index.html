@@ -604,7 +604,7 @@ async function shareLink() {
   const song = JSON.stringify([$("tune").value, boxes.map(b => b.value)]);
   const here = location.origin + location.pathname;
   try {
-    return here + "?s=" + await server("/song", { method: "POST", body: song });
+    return SERVER + "/s/" + await server("/song", { method: "POST", body: song });
   } catch (e) {
     note("could not save the song: " + e.message);
     return here + "#" + encodeURIComponent(song);
