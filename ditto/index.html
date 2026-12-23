@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ditto</title>
 <style>
+@font-face{font-family:anton;src:url(fonts/anton-latin-400.woff2)}
+@font-face{font-family:bangers;src:url(fonts/bangers-latin-400.woff2)}
+@font-face{font-family:marker;src:url(fonts/permanent-marker-latin-400.woff2)}
+@font-face{font-family:poppins;src:url(fonts/poppins-latin-800.woff2)}
 body{margin:0 auto;padding:12px;max-width:480px;height:100vh;height:100svh;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;background:#17122b;color:#fff;font:16px system-ui,sans-serif}
 #stage{flex:1;min-height:180px;container-type:size;display:flex;align-items:center;justify-content:center}
 canvas{width:100%;width:min(100cqw,100cqh);aspect-ratio:1;border-radius:14px;background:#2c2350;display:block;flex:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
@@ -42,6 +46,7 @@ button:disabled{opacity:.4}
 <button id="own">Make your own</button>
 <div id="toast" role="status" hidden></div>
 
+<script src="video.js?v=1"></script>
 <script type="module">
 const $ = id => document.getElementById(id);
 
@@ -377,6 +382,7 @@ async function make() {
     : made === $("tune").value ? "Updating\u2026" : "Generating\u2026";
   const since = performance.now();
   try {
+    const name = $("tune").value, pictures = Video.load(name, SERVER);
     await load();
     const floor = furthest;                           // whatever loading the voice used up
     const lines = [];
@@ -394,7 +400,7 @@ async function make() {
     const intro = tune.lead ? 5 : 4;                  // beats before the singing starts
     const length = lines.flatMap(l => l.notes).reduce((sum, n) => sum + n[1], 0);
     const total = (intro + length) * beat;
-    const mix = new Float32Array(Math.ceil((total + 0.6) * 24000));
+    const mix = new Float32Array(Math.ceil((total + 3) * 24000))   // room to show all the words at the end;
     const count = lines.reduce((sum, l) => sum + l.list.length, 0);
     let at = intro * beat, done = 0;
     events = [{ t: 0, line: 0, shown: [], index: -1 }];
@@ -419,6 +425,8 @@ async function make() {
     for (const v of mix) peak = Math.max(peak, Math.abs(v));
     URL.revokeObjectURL(player.src);
     player.src = URL.createObjectURL(wav(mix.map(v => v / peak)));
+    await pictures;
+    Video.prepare(events, total, beat, name);
     built = wanted;
     made = JSON.parse(wanted)[0];
     note("ready in " + ((performance.now() - since) / 1000).toFixed(1) + " s");
@@ -470,59 +478,10 @@ player.onended = () => { playing = false; heard = true; draw(player.duration); r
 // A phone call or another app can pause it from outside.
 player.onpause = () => { if (playing && player.paused && !player.ended) stop(); };
 
-// The lyric video: one line at a time, each syllable pops in as it is sung.
 const g = $("video").getContext("2d");
-const COLORS = ["#5b2a86", "#0f6b78", "#a8324a", "#1f4e9c", "#8a4b0f"];
-function draw(time) {
-  let e = events[0];
-  for (const next of events) if (next.t <= time) e = next;
-  if (!e) return;
-  const age = Math.max(0, time - e.t);
-  g.fillStyle = COLORS[e.line % COLORS.length];
-  g.fillRect(0, 0, 720, 720);
-  g.fillStyle = "#ffffff18";
-  for (let i = 0; i < 9; i++) {                        // drifting bubbles
-    g.beginPath();
-    g.arc((i * 263) % 720, 760 - ((time * (30 + i * 8) + i * 190) % 820), 18 + i * 5, 0, 7);
-    g.fill();
-  }
-  // Whole words, shrunk as needed so long lines still fit. The sung word bounces on each syllable.
-  let size = 84, rows;
-  do {
-    size -= 8;
-    g.font = "900 " + size + "px system-ui, sans-serif";
-    rows = [{ words: [], width: -24 }];
-    e.shown.forEach((text, i) => {
-      const width = g.measureText(text).width;
-      let row = rows[rows.length - 1];
-      if (row.words.length && row.width + 24 + width > 660) rows.push(row = { words: [], width: -24 });
-      row.words.push({ text, width, i });
-      row.width += 24 + width;
-    });
-  } while (size > 20 && (rows.length * size * 1.4 > 620 || rows.some(r => r.width > 660)));
-  rows.forEach((row, r) => {
-    let x = 360 - row.width / 2;
-    const y = 360 + (r - (rows.length - 1) / 2) * size * 1.4;
-    for (const w of row.words) {
-      const now = w.i === e.index;
-      const pop = now ? 1.08 + 0.35 * Math.exp(-age * 12) * Math.cos(age * 25) : 1;
-      g.save();
-      g.translate(x + w.width / 2, y - (now ? 14 * Math.exp(-age * 5) : 0));
-      g.rotate(now ? (e.step % 2 ? 0.08 : -0.08) : 0);
-      g.scale(pop, pop);
-      g.textAlign = "center";
-      g.lineWidth = 10;
-      g.strokeStyle = "#0008";
-      g.strokeText(w.text, 0, 0);
-      g.fillStyle = now ? "#ffe14d" : "#fff";
-      g.fillText(w.text, 0, 0);
-      g.restore();
-      x += w.width + 24;
-    }
-  });
-}
-
+const draw = time => Video.draw(time);
 function title(text) {
+  g.setTransform(1, 0, 0, 1, 0, 0);
   g.fillStyle = "#2c2350";
   g.fillRect(0, 0, 720, 720);
   g.fillStyle = "#fff";
@@ -624,6 +583,7 @@ async function start() {
 $("tune").onchange = () => {
   latest++;                                       // drop any preparation of the old words
   fill(TUNES[$("tune").value].words);
+  Video.load($("tune").value, SERVER);
   failed = false;
   refresh();
 };

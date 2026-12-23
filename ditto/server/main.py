@@ -2,6 +2,7 @@
 
 GET  /note?ph=&voice=&hz=&sec=   one syllable sung on a pitch, raw 24 kHz float32 audio
 GET  /note?ph=&voice=            gets a syllable ready ahead of time (empty reply)
+GET  /pic?n=<name>               a picture for the video, from the bucket's pics folder
 GET  /voice?ph=<pronunciation>   the spoken syllable (used by older copies of the page)
 POST /song   ["tune", [lines]]  saves a song, returns its short id
 GET  /song?id=<id>              returns a saved song
@@ -104,6 +105,11 @@ def storage(url, data=None):
         return r.read()
 
 
+@lru_cache(maxsize=64)
+def pic(name):
+    return storage(f"/storage/v1/b/{BUCKET}/o/pics%2F{name}?alt=media")
+
+
 def save_song(raw):
     tune, lines = json.loads(raw)
     if not (isinstance(tune, str) and len(tune) <= 60 and isinstance(lines, list) and len(lines) <= 4
@@ -126,7 +132,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Origin", SITE)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
-        if kind == "application/octet-stream":
+        if kind == "application/octet-stream" or kind.startswith("image/"):
             self.send_header("Cache-Control", "public, max-age=604800")
         self.end_headers()
         self.wfile.write(body)
@@ -134,7 +140,17 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlparse(self.path)
         if url.path == "/":
-            return self.reply(200, b"ditto voice is up (notes)")
+            return self.reply(200, b"ditto voice is up (pictures)")
+        if url.path == "/pic":
+            name = parse_qs(url.query).get("n", [""])[0]
+            found = re.fullmatch(r"[a-z0-9]{1,20}\.(jpg|png)", name)
+            if not found:
+                return self.reply(400, b"bad request")
+            try:
+                return self.reply(200, pic(name), "image/png" if found[1] == "png" else "image/jpeg")
+            except Exception as e:
+                print("picture failed:", name, e, flush=True)
+                return self.reply(404 if getattr(e, "code", 0) == 404 else 500, b"no picture")
         if url.path == "/song":
             key = parse_qs(url.query).get("id", [""])[0]
             if not re.fullmatch(r"[A-Za-z0-9_-]{8}", key):
