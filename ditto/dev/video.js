@@ -339,11 +339,10 @@ function setPhotos(list) {
     return key;
   });
 }
-// The second half of each line shows one of yours; spares go on the first halves.
+// If you picked any, the video uses only those, taking turns every half line.
 function mineFor(w) {
-  const half = words.filter(x => x.line === w.line).length / 2, lines = words[words.length - 1].line + 1;
-  if (w.index >= Math.floor(half)) return mine[w.line % mine.length];
-  return mine[w.line + lines];
+  const half = words.filter(x => x.line === w.line).length / 2;
+  return mine[(w.line * 2 + (w.index >= Math.floor(half) ? 1 : 0)) % mine.length];
 }
 
 // ---- the song being shown ----
@@ -386,9 +385,9 @@ function background(scene, t, a) {
 
 // Every word at once, in short rows justified to the same width.
 function finale(t, a) {
-  const pics = [...mine, ...pictureNames(theme)].filter(k => SHOTS[k] && IMG[k]);
+  const pics = (mine.length ? mine : pictureNames(theme)).filter(k => SHOTS[k] && IMG[k]);
   if (!pics.length) DRAWN[theme.spare](t);
-  else if (theme.calm || pics.length < 3) shot(pics[0], t, a, true);
+  else if (pics.length < (mine.length ? 2 : 3) || theme.calm && !mine.length) shot(pics[0], t, a, true);
   else {                                          // a sliding wall of the song's pictures
     flat("#000");
     for (let r = 0; r < 4; r++) for (let i = 0; i < 6; i++) {
@@ -431,11 +430,12 @@ function scenery(t) {
   let n = -1;
   words.forEach((w, i) => { if (w.hits[0] <= t) n = i; });
   if (n < 0) {                                    // the intro
+    if (mine.length) shot(mine[0], t, t, theme.calm);
     if (theme.wild) {
-      tunnel(t);
+      if (!mine.length) tunnel(t);
       const left = Math.ceil((words[0].hits[0] - t) / BEAT), count = ["GO!", "1", "2", "3"][left - 1];
       if (count) STYLES.huge(count, (BEAT - (words[0].hits[0] - t) % BEAT) % BEAT, t);
-    } else background(theme.scenes[0], t, t)();
+    } else if (!mine.length) background(theme.scenes[0], t, t)();
     return;
   }
   const w = words[n], scene = sceneAt(n), a = t - w.hits[0];
