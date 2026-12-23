@@ -10,21 +10,21 @@ canvas{width:100%;border-radius:14px;background:#000;display:block}
 select,input,button{width:100%;box-sizing:border-box;font:inherit;padding:12px;margin:5px 0;border:0;border-radius:10px}
 button{font-weight:700;background:#ff4f87;color:#fff}
 button:disabled{opacity:.4}
+#main.busy{opacity:1;background:linear-gradient(90deg,#ff4f87 var(--done),#5a2a48 var(--done))}
 small,#status{color:#bbb}
 </style>
 </head>
 <body>
 <canvas id="video" width="720" height="720"></canvas>
-<button id="play" disabled>Play</button>
-<div id="status">Pick a tune, write your words, tap Make.</div>
+<button id="main">Create ditty</button>
+<div id="status"></div>
 <select id="tune"></select>
 <input class="line" placeholder="Line 1" autocapitalize="off">
 <input class="line" placeholder="Line 2" autocapitalize="off">
 <input class="line" placeholder="Line 3 (optional)" autocapitalize="off">
 <input class="line" placeholder="Line 4 (optional)" autocapitalize="off">
 <small>One box is one line of the song. Leave boxes empty for a shorter ditty. Spell creatively to change how it's sung.</small>
-<button id="make">Make ditty</button>
-<button id="share">Copy share link</button>
+<button id="share" disabled>Copy share link</button>
 <button id="debug">Copy debug log</button>
 
 <script type="module">
@@ -170,7 +170,7 @@ function restart(reason) {
   worker = ready = null;
   for (const id in waiting) {
     clearTimeout(waiting[id].timer);
-    waiting[id].reject(new Error(reason + ". Tap Make ditty again."));
+    waiting[id].reject(new Error(reason + ". Tap Create again."));
     delete waiting[id];
   }
 }
@@ -180,7 +180,7 @@ function startWorker() {
   worker = new Worker("worker.js?v=4");
   worker.onmessage = ({ data }) => {
     if (data.progress !== undefined) {
-      $("status").textContent = "Loading voice: " + Math.round(data.progress) + "%";
+      if (making) progress(data.progress / 100 * 0.6);
       for (const id in waiting) watch(id, waiting[id]);      // still downloading
       return;
     }
@@ -197,7 +197,6 @@ function startWorker() {
 
 async function load() {
   if (!ready) {
-    $("status").textContent = "Loading voice...";
     startWorker();
     note("loading voice");
     ready = Promise.all([
@@ -287,6 +286,24 @@ function backing(mix, tune, beat, intro, beats) {
   }
 }
 
+// One button: Create, then a progress bar, then Play until something changes.
+const signature = () => JSON.stringify([$("tune").value, boxes.map(b => b.value.trim())]);
+let built = null, furthest = 0;
+
+function refresh() {
+  if (making) return;
+  const fresh = built === signature(), button = $("main");
+  button.classList.remove("busy");
+  button.textContent = fresh ? "\u25B6 Play" : "Create ditty";
+  button.disabled = !fresh && !boxes.some(b => b.value.trim());
+  $("share").disabled = !fresh;
+}
+
+function progress(fraction) {
+  furthest = Math.max(furthest, fraction);        // never slides backwards
+  $("main").style.setProperty("--done", Math.round(furthest * 100) + "%");
+}
+
 // Voice the syllables in the background as soon as a box is finished.
 let making = false, latest = 0;
 async function prepare() {
@@ -296,13 +313,10 @@ async function prepare() {
     await load();
     const sounds = new Set();
     for (const text of typed) (await syllablesOf(text)).list.forEach(s => sounds.add(s.sound));
-    let done = 0;
     for (const sound of sounds) {
       if (stale()) return;
-      $("status").textContent = "Getting your words ready: " + (++done) + " of " + sounds.size;
       await ask({ sound, prepare: true });
     }
-    if (!stale()) $("status").textContent = "Words ready. Tap Make ditty.";
   } catch (e) {
     note("prepare failed: " + e.message);
   }
@@ -317,10 +331,18 @@ async function make() {
   ctx.resume();
   stop();
   making = true;
-  $("make").disabled = $("play").disabled = true;
+  built = null;
+  const wanted = signature();
+  furthest = 0;
+  progress(0.03);
+  $("status").textContent = "";
+  $("main").disabled = $("share").disabled = true;
+  $("main").classList.add("busy");
+  $("main").textContent = "Creating\u2026";
   const since = performance.now();
   try {
     await load();
+    const floor = furthest;                           // whatever loading the voice used up
     const lines = [];
     for (const text of typed) {
       note("counting syllables: " + text);
@@ -344,7 +366,7 @@ async function make() {
       const { list, words, notes } = lines[n];
       for (let i = 0; i < list.length; i++) {
         const [midi, beats] = notes[i], { sound, index } = list[i];
-        $("status").textContent = "Singing " + (++done) + " of " + count + "...";
+        progress(floor + (0.97 - floor) * done++ / count);
         const hz = 440 * Math.pow(2, (midi - 69) / 12);
         note("sing " + done + "/" + count + " [" + sound + "] " + Math.round(hz) + " Hz " + (beats * beat).toFixed(2) + " s");
         const clip = await ask({ sound, hz, seconds: beats * beat * 0.95 });
@@ -359,16 +381,15 @@ async function make() {
     let peak = 1;
     for (const v of mix) peak = Math.max(peak, Math.abs(v));
     song = mix.map(v => v / peak);
-    $("status").textContent = "Ready in " + Math.round((performance.now() - since) / 1000) + " s. Tap Play.";
-    $("play").disabled = false;
+    built = wanted;
     note("ready in " + ((performance.now() - since) / 1000).toFixed(1) + " s | audio " + ctx.state);
     draw(0);
   } catch (e) {
     note("FAILED " + e.message);
     $("status").textContent = "Failed: " + e.message;
   }
-  $("make").disabled = false;
   making = false;
+  refresh();
 }
 
 function stop() {
@@ -487,7 +508,7 @@ function start() {
   current = $("tune").value;
   fill(known ? [].concat(shared[1]).join("\n").split("\n") : TUNES[current].words);
   title(known ? "for you!" : "ditty");
-  if (known) $("status").textContent = "Someone sent you a ditty! Tap Make ditty.";
+  if (known) $("status").textContent = "Someone sent you a ditty! Tap Create.";
 }
 
 $("tune").onchange = () => {
@@ -496,10 +517,11 @@ $("tune").onchange = () => {
   current = $("tune").value;
   if (untouched) fill(TUNES[current].words);
   else prepare();
+  refresh();
 };
 boxes.forEach(b => b.addEventListener("change", prepare));
-$("make").onclick = make;
-$("play").onclick = play;
+boxes.forEach(b => b.addEventListener("input", refresh));
+$("main").onclick = () => built === signature() ? play() : make();
 $("share").onclick = share;
 $("debug").onclick = copyLog;
 window.onhashchange = () => location.reload();
@@ -508,6 +530,7 @@ navigator.serviceWorker?.getRegistrations().then(list => list.forEach(r => {
   if (r.scope === new URL("./", location.href).href) r.unregister();
 }));
 start();
+refresh();
 </script>
 </body>
 </html>
