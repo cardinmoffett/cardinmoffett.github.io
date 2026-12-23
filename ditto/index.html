@@ -285,7 +285,8 @@ function soundsFor(text) {
 }
 
 async function pronounce(text) {
-  const clean = text.toLowerCase().replace(/[^a-z0-9' ]/g, " ").trim();
+  // iPhones type a curly apostrophe, so make it a plain one before tidying up.
+  const clean = text.toLowerCase().replace(/[\u2018\u2019\u02bc\u2032`\u00b4]/g, "'").replace(/[^a-z0-9' ]/g, " ").trim();
   if (!clean) return "";
   const slow = setTimeout(() => note("STUCK pronouncing: " + clean), 10000);
   const result = await lib(clean, "en-us");
