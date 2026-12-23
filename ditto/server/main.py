@@ -133,9 +133,8 @@ PREVIEWERS = re.compile("facebookexternalhit|Twitterbot|Slackbot|WhatsApp|Discor
 
 def preview(raw):
     """A tiny page whose title is the song's words."""
-    words = " / ".join(line.strip() for line in json.loads(raw)[1] if line.strip())
-    if len(words) > 100:
-        words = words[:99].rstrip() + "\u2026"
+    said = " ".join(json.loads(raw)[1]).split()
+    words = " ".join(said[:5])[:60] + ("\u2026" if len(said) > 5 else "")      # just the first five words
     title = html.escape(words or "ditto")
     return (f'<!DOCTYPE html><meta charset="utf-8"><title>{title}</title>'
             f'<meta property="og:title" content="{title}"><meta property="og:site_name" content="ditto">').encode()
@@ -170,7 +169,7 @@ class Handler(BaseHTTPRequestHandler):
         if short:
             return self.link(short[1])
         if url.path == "/":
-            return self.reply(200, b"ditto voice is up (previews)")
+            return self.reply(200, b"ditto voice is up (short previews)")
         if url.path == "/pic":
             name = parse_qs(url.query).get("n", [""])[0]
             found = re.fullmatch(r"[a-z0-9]{1,20}\.(jpg|png)", name)
