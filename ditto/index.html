@@ -5,29 +5,39 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ditto</title>
 <style>
-body{margin:0 auto;padding:12px;max-width:480px;background:#17122b;color:#fff;font:16px system-ui,sans-serif}
-canvas{width:100%;border-radius:14px;background:#000;display:block}
-select,input,button{width:100%;box-sizing:border-box;font:inherit;padding:12px;margin:5px 0;border:0;border-radius:10px}
-button{font-weight:700;background:#ff4f87;color:#fff}
+body{margin:0 auto;padding:12px;max-width:480px;min-height:100vh;min-height:100dvh;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;background:#17122b;color:#fff;font:16px system-ui,sans-serif}
+canvas{width:100%;border-radius:14px;background:#2c2350;display:block;flex:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+select,input,button{box-sizing:border-box;font:inherit;color:#fff;margin:0;border:0;border-radius:10px}
+select,input{width:100%;padding:11px 12px;background-color:#241c42}
+select{appearance:none;-webkit-appearance:none;background:#2c2350 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 14px center;border:1px solid #6a5a9e;padding-right:36px}
+input::placeholder{color:#8b80b3}
+button{padding:13px 8px;border-radius:999px;font-weight:700;background:#ff4f87}
 button:disabled{opacity:.4}
+#actions{display:flex;gap:8px;margin-top:auto;padding-top:4px}
+#main{flex:1}
+#share,#own{background:transparent;border:2px solid #ff4f87;color:#ff9dbb}
+#share{flex:none;min-width:32%;padding-left:14px;padding-right:14px;white-space:nowrap}
 #main.busy{opacity:1;background:linear-gradient(90deg,#ff4f87 var(--done),#5a2a48 var(--done))}
-.card>body>:not(canvas):not(#main):not(#own){display:none}
+[hidden]{display:none!important}
 #own{display:none}
-.card #own.show{display:block;background:transparent;border:2px solid #ff4f87}
+.card body{justify-content:center}
+.card select,.card input,.card #share{display:none}
+.card #actions{margin-top:0}
+.card #own.show{display:block}
+#toast{position:fixed;left:50%;top:16px;transform:translateX(-50%);white-space:nowrap;background:#fff;color:#17122b;padding:8px 14px;border-radius:999px;font-weight:700}
 </style>
 </head>
 <body>
 <script>if (location.hash.length > 1) document.documentElement.classList.add("card")</script>
 <canvas id="video" width="720" height="720"></canvas>
-<button id="main">Create ditto</button>
-<button id="own">Make your own</button>
-<select id="tune"></select>
+<select id="tune" aria-label="Song"></select>
 <input class="line" placeholder="Line 1" autocapitalize="off">
 <input class="line" placeholder="Line 2" autocapitalize="off">
 <input class="line" placeholder="Line 3 (optional)" autocapitalize="off">
 <input class="line" placeholder="Line 4 (optional)" autocapitalize="off">
-<button id="share" disabled>Copy share link</button>
-<button id="debug">Copy debug log</button>
+<div id="actions"><button id="main">Generate</button><button id="share" hidden>Share</button></div>
+<button id="own">Make your own</button>
+<div id="toast" role="status" hidden></div>
 
 <script type="module">
 const $ = id => document.getElementById(id);
@@ -58,7 +68,9 @@ async function copyLog() {
   const text = "--- this visit ---\n" + logs.join("\n") + "\n--- previous visit ---\n" + previous.join("\n");
   try {
     await navigator.clipboard.writeText(text);
-    copied($("debug"));
+    $("toast").textContent = "Copied to clipboard";
+    $("toast").hidden = false;
+    setTimeout(() => $("toast").hidden = true, 2000);
   } catch (e) {
     prompt("Copy the log:", text);
   }
@@ -179,14 +191,14 @@ function restart(reason) {
   worker = ready = null;
   for (const id in waiting) {
     clearTimeout(waiting[id].timer);
-    waiting[id].reject(new Error(reason + ". Tap Create again."));
+    waiting[id].reject(new Error(reason + ". Tap the button again."));
     delete waiting[id];
   }
 }
 
 function startWorker() {
   note("starting voice worker");
-  worker = new Worker("worker.js?v=6");
+  worker = new Worker("worker.js?v=7");
   worker.onmessage = ({ data }) => {
     if (data.log) {
       note("  worker: " + data.log);
@@ -300,9 +312,9 @@ function backing(mix, tune, beat, intro, beats) {
   }
 }
 
-// One button: Create, then a progress bar, then Play until something changes.
+// One main button: Generate, a progress bar, then Play. After an edit it says Update.
 const signature = () => JSON.stringify([$("tune").value, boxes.map(b => b.value.trim())]);
-let built = null, furthest = 0, failed = false, heard = false;
+let built = null, furthest = 0, failed = false, heard = false, made = "";
 let card = false;                                  // true when someone opened a link you sent
 
 function refresh() {
@@ -311,10 +323,11 @@ function refresh() {
   button.classList.remove("busy");
   button.textContent = started !== null ? "\u25A0 Stop"
     : fresh ? (card && heard ? "\u25B6 Play again" : "\u25B6 Play")
-    : failed ? "Try again" : card ? "Loading\u2026" : "Create ditto";
+    : failed ? "Try again" : card ? "Loading\u2026"
+    : made === $("tune").value ? "Update" : "Generate";
   $("own").classList.toggle("show", card && heard && started === null);
   button.disabled = started === null && !fresh && !boxes.some(b => b.value.trim());
-  $("share").disabled = !fresh;
+  $("share").hidden = !fresh;
 }
 
 function progress(fraction) {
@@ -354,9 +367,11 @@ async function make() {
   furthest = 0;
   progress(0.03);
   failed = false;
-  $("main").disabled = $("share").disabled = true;
+  $("main").disabled = true;
+  $("share").hidden = true;
   $("main").classList.add("busy");
-  $("main").textContent = card ? "Loading\u2026" : "Creating\u2026";
+  $("main").textContent = card ? "Loading\u2026"
+    : made === $("tune").value ? "Updating\u2026" : "Generating\u2026";
   const since = performance.now();
   try {
     await load();
@@ -400,8 +415,9 @@ async function make() {
     for (const v of mix) peak = Math.max(peak, Math.abs(v));
     song = mix.map(v => v / peak);
     built = wanted;
+    made = JSON.parse(wanted)[0];
     note("ready in " + ((performance.now() - since) / 1000).toFixed(1) + " s | audio " + ctx.state);
-    draw(0);
+    title(card ? "for you!" : "ditto");
   } catch (e) {
     note("FAILED " + e.message);
     failed = true;
@@ -496,9 +512,9 @@ function draw(time) {
 }
 
 function title(text) {
-  g.fillStyle = "#000";
+  g.fillStyle = "#2c2350";
   g.fillRect(0, 0, 720, 720);
-  g.fillStyle = "#ffe14d";
+  g.fillStyle = "#fff";
   g.font = "900 90px system-ui, sans-serif";
   g.textAlign = "center";
   g.textBaseline = "middle";
@@ -544,7 +560,12 @@ boxes.forEach(b => b.addEventListener("input", () => { failed = false; refresh()
 $("own").onclick = () => { stop(); location.href = location.pathname + "?new"; };
 $("main").onclick = () => started !== null ? stop() : built === signature() ? play() : make();
 $("share").onclick = share;
-$("debug").onclick = copyLog;
+// Hold the video for a second to copy the debug log.
+let pressed = 0;
+$("video").onpointerdown = () => pressed = Date.now();
+$("video").onpointerup = () => { if (pressed && Date.now() - pressed > 800) copyLog(); pressed = 0; };
+$("video").onpointercancel = () => pressed = 0;
+$("video").oncontextmenu = e => e.preventDefault();
 window.onhashchange = () => location.reload();
 // Turn off the old "turbo" helper if this phone still has it.
 navigator.serviceWorker?.getRegistrations().then(list => list.forEach(r => {

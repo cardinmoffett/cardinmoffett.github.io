@@ -100,7 +100,7 @@ async function get(path) {
       return body;
     } catch (e) {
       postMessage({ log: "attempt " + attempt + " failed after " + (Date.now() - since) + " ms: " + e.message });
-      if (attempt === 4) throw new Error("couldn't reach the voice. Check your connection and tap Create again");
+      if (attempt === 4) throw new Error("couldn't reach the voice. Check your connection and tap the button again");
       await new Promise(done => setTimeout(done, 2000 * attempt));
     }
   }
