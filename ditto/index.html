@@ -81,50 +81,50 @@ async function copyLog() {
 // Each tune has four musical lines: [notes, bass note for every "every" beats].
 // Notes are pitch:beats (beats default to 1).
 const TUNES = {
-  "Happy Birthday": { bpm: 105, every: 3, lead: 1,
+  "Happy Birthday": { voice: "af_heart", bpm: 105, every: 3, lead: 1,
     lines: [["60:.75 60:.25 62 60 65 64:2", [41,36]], ["60:.75 60:.25 62 60 67 65:2", [36,41]],
             ["60:.75 60:.25 72 69 65 64 62", [41,46]], ["70:.75 70:.25 69 65 67 65:3", [41,41]]],
     words: ["happy birthday to you", "happy birthday to you", "happy birthday dear buddy", "happy birthday to you"] },
-  "Twinkle Twinkle": { bpm: 100, every: 2,
+  "Twinkle Twinkle": { voice: "af_sky", bpm: 100, every: 2,
     lines: [["60 60 67 67 69 69 67:2", [48,48,53,48]], ["65 65 64 64 62 62 60:2", [53,48,43,48]],
             ["67 67 65 65 64 64 62:2", [48,53,48,43]], ["65 65 64 64 62 62 60:2", [53,48,43,48]]],
     words: ["tiny little telephone", "sing a song for me at home", "hum a tune and tap your toes", "where it goes nobody knows"] },
-  "Jingle Bells": { bpm: 130, every: 4,
+  "Jingle Bells": { voice: "am_santa", bpm: 130, every: 4,
     lines: [["64 64 64:2 64 64 64:2", [48,48]], ["64 67 60:1.5 62:.5 64:4", [48,48]],
             ["65 65 65:1.5 65:.5 65 64 64 64:.5 64:.5", [53,48]], ["67 67 65 62 60:4", [43,48]]],
     words: ["ditto time ditto time", "sing it all the day", "oh what joy to make my phone", "say silly things to you"] },
-  "Ode to Joy": { bpm: 110, every: 4,
+  "Ode to Joy": { voice: "bm_george", bpm: 110, every: 4,
     lines: [["64 64 65 67 67 65 64 62 60 60 62 64 64:1.5 62:.5 62:2", [48,43,48,43]],
             ["64 64 65 67 67 65 64 62 60 60 62 64 62:1.5 60:.5 60:2", [48,43,48,48]],
             ["62 62 64 60 62 64:.5 65:.5 64 60 62 64:.5 65:.5 64 62 60 62 55:2", [43,48,43,43]],
             ["64 64 65 67 67 65 64 62 60 60 62 64 62:1.5 60:.5 60:2", [48,43,48,48]]],
     words: ["i am singing you a ditto on my very little phone", "and i really hope you like it cause i made it just for you",
             "this is where it gets exciting hold on tight and sing along", "now the song is nearly over thank you very much for listening"] },
-  "Row Your Boat": { bpm: 90, every: 2,
+  "Row Your Boat": { voice: "bf_emma", bpm: 90, every: 2,
     lines: [["60 60 60:.67 62:.33 64", [48,48]], ["64:.67 62:.33 64:.67 65:.33 67:2", [48,48]],
             ["72:.33 72:.33 72:.34 67:.33 67:.33 67:.34 64:.33 64:.33 64:.34 60:.33 60:.33 60:.34", [48,48]],
             ["67:.67 65:.33 64:.67 62:.33 60:2", [43,48]]],
     words: ["sing sing sing a song", "loudly in the hall", "bing bong bing bong bing bong bing bong bing bong bing bong", "that is all for now"] },
   // Chorus of Luigi Denza's 1880 song. Beats here are dotted quarters (6/8 time).
-  "Funiculi Funicula": { bpm: 112, every: 2, triple: true, pickup: 1.333,   // line 3 starts with la-LAA-la before the downbeat
+  "Funiculi Funicula": { voice: "am_michael", bpm: 112, every: 2, triple: true, pickup: 1.333,   // line 3 starts with la-LAA-la before the downbeat
     lines: [["71 69 71 69 72:.667 71:.333 69:.667 72:.333 71:2", [43,43,43,48]],
             ["71 69 71 69 72:.667 71:.333 69:.667 72:.333 67:.667", [43,43,43,48]],
             ["64:.333 64:.667 64:.333 64:.667 64:.333 64:.667 64:.333 64:.667 64:.333 64:.667 64:.333 64:.667 64:.333 64:.667 64:.333 72:2", [43,48,43,48]],
             ["74:.667 72:.333 71:.667 69:.333 67:.667 64:.333 65:.667 66:.333 67:.667 65:.333 64:.667 62:.333 60:2", [53,48,43,48]]],
     words: ["pizza pasta la la la la la", "Olive Garden la la la la la", "la la la la la la la la la la la la la la la laaaaa", "pizza pasta Olive Garden la la la la la"] },
-  "Jingle: Moon Puffs cereal": { bpm: 126, every: 2,
+  "Jingle: Moon Puffs cereal": { voice: "af_bella", bpm: 126, every: 2,
     lines: [["62 62:.5 64:.5 67 62 71:.5 71:.5 69 67:2", [43,43,48,43]],
             ["64 64:.5 66:.5 67 64 69:.5 69:.5 67 62:2", [48,48,50,50]],
             ["67:.5 67:.5 67 69:.5 69:.5 69 71:.5 71:.5 71 72 71", [43,50,43,48]],
             ["74 71:.5 67:.5 69 66 67:4", [43,50,43,43]]],
     words: ["wake up wake up it's time for Moon Puffs", "shiny crunchy sugar in a spoon", "one for you and two for me and three for Dad", "Moon Puffs yeah yeah yeah"] },
-  "Jingle: Turbo Frog toy": { bpm: 138, every: 2,
+  "Jingle: Turbo Frog toy": { voice: "am_puck", bpm: 138, every: 2,
     lines: [["64:.5 64:.5 67 64:.5 64:.5 67 69:.5 69:.5 69:.5 69:.5 67:2", [48,48,53,48]],
             ["65:.5 65:.5 69 65:.5 65:.5 69 71:.5 71:.5 71:.5 71:.5 69:2", [53,53,43,53]],
             ["72 71:.5 69:.5 67 64 69 67:.5 65:.5 64 62", [48,48,53,43]],
             ["67 67 69 71 72:4", [43,43,48,48]]],
     words: ["Turbo Frog Turbo Frog watch him jump and go", "Turbo Frog Turbo Frog faster than your bro", "batteries are not included at all", "only at the mall"] },
-  "Jingle: Crazy Bob's cars": { bpm: 108, every: 2,
+  "Jingle: Crazy Bob's cars": { voice: "am_onyx", bpm: 108, every: 2,
     lines: [["67 64:.5 67:.5 69 67 64:.5 64:.5 62 60:2", [48,53,48,48]],
             ["65 62:.5 65:.5 67 65 62:.5 62:.5 64 67:2", [50,50,43,43]],
             ["69:.5 69:.5 69 69 72 67:.5 67:.5 67 67 64", [53,53,48,48]],
@@ -202,7 +202,7 @@ function restart(reason) {
 
 function startWorker() {
   note("starting voice worker");
-  worker = new Worker("worker.js?v=8");
+  worker = new Worker("worker.js?v=9");
   worker.onmessage = ({ data }) => {
     if (data.log) {
       note("  worker: " + data.log);
@@ -344,13 +344,14 @@ let making = false, latest = 0;
 async function prepare() {
   const mine = ++latest, typed = boxes.map(b => b.value.trim()).filter(Boolean);
   const stale = () => making || mine !== latest;
+  const voice = TUNES[$("tune").value].voice;
   try {
     await load();
     const sounds = new Set();
     for (const text of typed) (await syllablesOf(text)).list.forEach(s => sounds.add(s.sound));
     for (const sound of sounds) {
       if (stale()) return;
-      await ask({ sound, prepare: true });
+      await ask({ sound, voice, prepare: true });
     }
   } catch (e) {
     note("prepare failed: " + e.message);
@@ -402,9 +403,10 @@ async function make() {
       for (let i = 0; i < list.length; i++) {
         const [midi, beats] = notes[i], { sound, index } = list[i];
         progress(floor + (0.97 - floor) * done++ / count);
-        const hz = 440 * Math.pow(2, (midi - 69) / 12);
+        // The men sing an octave lower, where their voices sound natural.
+        const hz = 440 * Math.pow(2, (midi - 69) / 12) / (/^.m_/.test(tune.voice) ? 2 : 1);
         note("sing " + done + "/" + count + " [" + sound + "] " + Math.round(hz) + " Hz " + (beats * beat).toFixed(2) + " s");
-        const clip = await ask({ sound, hz, seconds: beats * beat * 0.95 });
+        const clip = await ask({ sound, voice: tune.voice, hz, seconds: beats * beat * 0.95 });
         mix.set(clip.subarray(0, mix.length - Math.round(at * 24000)), Math.round(at * 24000));
         events.push({ t: at, line: n, shown: words.slice(0, index + 1), index, step: i });
         at += beats * beat;
