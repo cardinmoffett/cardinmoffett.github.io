@@ -199,7 +199,7 @@ function restart(reason) {
 
 function startWorker() {
   note("starting voice worker");
-  worker = new Worker("worker.js?v=7");
+  worker = new Worker("worker.js?v=8");
   worker.onmessage = ({ data }) => {
     if (data.log) {
       note("  worker: " + data.log);
@@ -529,7 +529,7 @@ function title(text) {
 
 // Sharing saves the words on the server and copies a short link to them.
 // If saving fails, the link carries the words itself, after the #.
-const SERVER = "https://cardinmoffett-github-io-786820832148.europe-west1.run.app";
+const SERVER = "https://ditto-786820832148.us-east1.run.app";
 
 async function server(path, options = {}) {
   const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 20000);

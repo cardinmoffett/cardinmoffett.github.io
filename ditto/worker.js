@@ -83,7 +83,7 @@ function autotune({ x, sr, hop, periods, energy, loud, marks }, hz, seconds) {
   return out;
 }
 
-const SERVER = "https://cardinmoffett-github-io-786820832148.europe-west1.run.app";
+const SERVER = "https://ditto-786820832148.us-east1.run.app";
 let timing = "";
 const sounds = {}, notes = {};
 
