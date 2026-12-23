@@ -8,7 +8,7 @@ let BEAT = 0.5;
 const beat = t => Math.exp(-((t / BEAT) % 1) * 5);        // a thump on every beat
 const pop = a => Math.exp(-a * 9);
 
-// ---- pictures, kept in private storage and fetched through the server ----
+// ---- pictures, served alongside the app ----
 const IMG = {}, asked = {};
 const file = k => k === "cut" || /^prune\d$/.test(k) ? k + ".png" : k + ".jpg";
 function picture(server, key) {
@@ -19,7 +19,7 @@ function picture(server, key) {
     const timer = setTimeout(give, 15000);
     i.onload = () => { clearTimeout(timer); IMG[key] = i; done(); };
     i.onerror = () => { clearTimeout(timer); give(); };
-    i.src = server + "/pic?n=" + file(key);
+    i.src = "pics/" + file(key);
   });
 }
 // The part of a picture to use: all of it, or one frame of a 6-by-5 sheet of moving pictures.
