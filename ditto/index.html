@@ -11,19 +11,21 @@ select,input,button{width:100%;box-sizing:border-box;font:inherit;padding:12px;m
 button{font-weight:700;background:#ff4f87;color:#fff}
 button:disabled{opacity:.4}
 #main.busy{opacity:1;background:linear-gradient(90deg,#ff4f87 var(--done),#5a2a48 var(--done))}
-small,#status{color:#bbb}
+.card>body>:not(canvas):not(#main):not(#own){display:none}
+#own{display:none}
+.card #own.show{display:block;background:transparent;border:2px solid #ff4f87}
 </style>
 </head>
 <body>
+<script>if (location.hash.length > 1) document.documentElement.classList.add("card")</script>
 <canvas id="video" width="720" height="720"></canvas>
 <button id="main">Create ditto</button>
-<div id="status"></div>
+<button id="own">Make your own</button>
 <select id="tune"></select>
 <input class="line" placeholder="Line 1" autocapitalize="off">
 <input class="line" placeholder="Line 2" autocapitalize="off">
 <input class="line" placeholder="Line 3 (optional)" autocapitalize="off">
 <input class="line" placeholder="Line 4 (optional)" autocapitalize="off">
-<small>One box is one line of the song. Leave boxes empty for a shorter ditto. Spell creatively to change how it's sung.</small>
 <button id="share" disabled>Copy share link</button>
 <button id="debug">Copy debug log</button>
 
@@ -45,11 +47,18 @@ addEventListener("error", e => note("ERROR " + e.message + " line " + e.lineno))
 addEventListener("unhandledrejection", e => note("ERROR " + (e.reason?.message || e.reason)));
 document.addEventListener("visibilitychange", () => note("page " + document.visibilityState));
 
+function copied(button) {
+  button.dataset.label = button.dataset.label || button.textContent;
+  button.textContent = "Copied to clipboard";
+  clearTimeout(button.timer);
+  button.timer = setTimeout(() => button.textContent = button.dataset.label, 2000);
+}
+
 async function copyLog() {
   const text = "--- this visit ---\n" + logs.join("\n") + "\n--- previous visit ---\n" + previous.join("\n");
   try {
     await navigator.clipboard.writeText(text);
-    $("status").textContent = "Debug log copied.";
+    copied($("debug"));
   } catch (e) {
     prompt("Copy the log:", text);
   }
@@ -293,13 +302,17 @@ function backing(mix, tune, beat, intro, beats) {
 
 // One button: Create, then a progress bar, then Play until something changes.
 const signature = () => JSON.stringify([$("tune").value, boxes.map(b => b.value.trim())]);
-let built = null, furthest = 0;
+let built = null, furthest = 0, failed = false, heard = false;
+let card = false;                                  // true when someone opened a link you sent
 
 function refresh() {
   if (making) return;
   const fresh = built === signature(), button = $("main");
   button.classList.remove("busy");
-  button.textContent = started !== null ? "\u25A0 Stop" : fresh ? "\u25B6 Play" : "Create ditto";
+  button.textContent = started !== null ? "\u25A0 Stop"
+    : fresh ? (card && heard ? "\u25B6 Play again" : "\u25B6 Play")
+    : failed ? "Try again" : card ? "Loading\u2026" : "Create ditto";
+  $("own").classList.toggle("show", card && heard && started === null);
   button.disabled = started === null && !fresh && !boxes.some(b => b.value.trim());
   $("share").disabled = !fresh;
 }
@@ -340,10 +353,10 @@ async function make() {
   const wanted = signature();
   furthest = 0;
   progress(0.03);
-  $("status").textContent = "";
+  failed = false;
   $("main").disabled = $("share").disabled = true;
   $("main").classList.add("busy");
-  $("main").textContent = "Creating\u2026";
+  $("main").textContent = card ? "Loading\u2026" : "Creating\u2026";
   const since = performance.now();
   try {
     await load();
@@ -391,7 +404,7 @@ async function make() {
     draw(0);
   } catch (e) {
     note("FAILED " + e.message);
-    $("status").textContent = "Failed: " + e.message;
+    failed = true;
   }
   making = false;
   refresh();
@@ -419,7 +432,8 @@ function play() {
   source.connect(ctx.destination);
   started = ctx.currentTime + 0.1;
   source.start(started);
-  source.onended = () => { started = null; draw(buffer.duration); refresh(); };
+  source.onended = () => { started = null; heard = true; draw(buffer.duration); refresh(); };
+  $("own").classList.remove("show");
   refresh();
   const tick = () => {
     if (started === null) return;
@@ -493,11 +507,11 @@ function title(text) {
 
 // The share link carries the tune and words after the #, which is not sent to the web server.
 async function share() {
-  const link = location.href.split("#")[0] + "#" +
+  const link = location.origin + location.pathname + "#" +
     encodeURIComponent(JSON.stringify([$("tune").value, boxes.map(b => b.value)]));
   try {
     await navigator.clipboard.writeText(link);
-    $("status").textContent = "Link copied. Paste it to your friend.";
+    copied($("share"));
   } catch (e) {
     prompt("Copy this link:", link);
   }
@@ -511,19 +525,23 @@ function start() {
   try { shared = JSON.parse(decodeURIComponent(location.hash.slice(1))); } catch (e) {}
   const known = shared && TUNES[shared[0]];
   if (known) $("tune").value = shared[0];
-  fill(known ? [].concat(shared[1]).join("\n").split("\n") : TUNES[$("tune").value].words);
+  const blank = location.search === "?new";         // came from "Make your own"
+  fill(known ? [].concat(shared[1]).join("\n").split("\n") : blank ? [] : TUNES[$("tune").value].words);
   title(known ? "for you!" : "ditto");
-  if (known) $("status").textContent = "Someone sent you a ditto! Tap Create.";
+  card = !!known;
+  document.documentElement.classList.toggle("card", card);
 }
 
 // Picking a tune always brings in that tune's own words.
 $("tune").onchange = () => {
   latest++;                                       // drop any preparation of the old words
   fill(TUNES[$("tune").value].words);
+  failed = false;
   refresh();
 };
 boxes.forEach(b => b.addEventListener("change", prepare));
-boxes.forEach(b => b.addEventListener("input", refresh));
+boxes.forEach(b => b.addEventListener("input", () => { failed = false; refresh(); }));
+$("own").onclick = () => { stop(); location.href = location.pathname + "?new"; };
 $("main").onclick = () => started !== null ? stop() : built === signature() ? play() : make();
 $("share").onclick = share;
 $("debug").onclick = copyLog;
@@ -534,7 +552,8 @@ navigator.serviceWorker?.getRegistrations().then(list => list.forEach(r => {
 }));
 start();
 refresh();
-load().catch(e => note("could not reach the voice server yet: " + e.message));
+if (card) make();                                  // get the song ready while they look
+else load().catch(e => note("could not reach the voice server yet: " + e.message));
 </script>
 </body>
 </html>
