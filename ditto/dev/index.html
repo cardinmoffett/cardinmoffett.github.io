@@ -47,6 +47,12 @@ button:disabled{opacity:.4}
 </style>
 </head>
 <body>
+<script>/* Mac Safari before 26 can't loop over a stream, which the pronunciation library does while loading. */
+if (window.ReadableStream && !ReadableStream.prototype[Symbol.asyncIterator]) ReadableStream.prototype[Symbol.asyncIterator] = async function* () {
+  const reader = this.getReader();
+  try { for (;;) { const { done, value } = await reader.read(); if (done) return; yield value; } }
+  finally { reader.releaseLock(); }
+};</script>
 <script>if (location.hash.length > 1 || location.search.startsWith("?s=")) document.documentElement.classList.add("card")</script>
 <div id="stage"><canvas id="video" width="720" height="720"></canvas></div>
 <select id="tune" aria-label="Song"></select>
