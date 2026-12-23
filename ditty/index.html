@@ -499,7 +499,6 @@ async function share() {
 }
 
 const fill = words => boxes.forEach((b, i) => b.value = words[i] || "");
-let current;
 
 function start() {
   for (const name in TUNES) $("tune").add(new Option(name));
@@ -507,18 +506,15 @@ function start() {
   try { shared = JSON.parse(decodeURIComponent(location.hash.slice(1))); } catch (e) {}
   const known = shared && TUNES[shared[0]];
   if (known) $("tune").value = shared[0];
-  current = $("tune").value;
-  fill(known ? [].concat(shared[1]).join("\n").split("\n") : TUNES[current].words);
+  fill(known ? [].concat(shared[1]).join("\n").split("\n") : TUNES[$("tune").value].words);
   title(known ? "for you!" : "ditty");
   if (known) $("status").textContent = "Someone sent you a ditty! Tap Create.";
 }
 
+// Picking a tune always brings in that tune's own words.
 $("tune").onchange = () => {
-  // Swap in the new sample words only if you haven't written your own.
-  const untouched = boxes.every((b, i) => b.value === TUNES[current].words[i]);
-  current = $("tune").value;
-  if (untouched) fill(TUNES[current].words);
-  else prepare();
+  latest++;                                       // drop any preparation of the old words
+  fill(TUNES[$("tune").value].words);
   refresh();
 };
 boxes.forEach(b => b.addEventListener("change", prepare));
