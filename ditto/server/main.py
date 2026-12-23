@@ -6,8 +6,9 @@ GET  /pic?n=<name>               a picture for the video, from the bucket's pics
 GET  /voice?ph=<pronunciation>   the spoken syllable (used by older copies of the page)
 POST /song   ["tune", [lines]]  saves a song, returns its short id
 GET  /song?id=<id>              returns a saved song
+GET  /s/<id>                    the link you send: previews show the lyrics, people go on to the app
 """
-import base64, hashlib, json, os, re, threading
+import base64, hashlib, html, json, os, re, threading
 from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError
@@ -126,6 +127,20 @@ def save_song(raw):
     return key
 
 
+# The apps that fetch a link to draw its preview. iMessage says it is the Facebook and Twitter ones.
+PREVIEWERS = re.compile("facebookexternalhit|Twitterbot|Slackbot|WhatsApp|Discordbot|TelegramBot")
+
+
+def preview(raw):
+    """A tiny page whose title is the song's words."""
+    words = " / ".join(line.strip() for line in json.loads(raw)[1] if line.strip())
+    if len(words) > 100:
+        words = words[:99].rstrip() + "\u2026"
+    title = html.escape(words or "ditto")
+    return (f'<!DOCTYPE html><meta charset="utf-8"><title>{title}</title>'
+            f'<meta property="og:title" content="{title}"><meta property="og:site_name" content="ditto">').encode()
+
+
 class Handler(BaseHTTPRequestHandler):
     def reply(self, code, body=b"", kind="text/plain"):
         self.send_response(code)
@@ -137,10 +152,25 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def link(self, key):
+        if PREVIEWERS.search(self.headers.get("User-Agent", "")):
+            try:
+                raw = storage(f"/storage/v1/b/{BUCKET}/o/{key}?alt=media")
+                return self.reply(200, preview(raw), "text/html; charset=utf-8")
+            except Exception as e:
+                print("preview failed:", key, e, flush=True)
+        self.send_response(302)                  # everyone else goes straight to the app
+        self.send_header("Location", f"{SITE}/ditto/?s={key}")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def do_GET(self):
         url = urlparse(self.path)
+        short = re.fullmatch(r"/s/([A-Za-z0-9_-]{8})", url.path)
+        if short:
+            return self.link(short[1])
         if url.path == "/":
-            return self.reply(200, b"ditto voice is up (pictures)")
+            return self.reply(200, b"ditto voice is up (previews)")
         if url.path == "/pic":
             name = parse_qs(url.query).get("n", [""])[0]
             found = re.fullmatch(r"[a-z0-9]{1,20}\.(jpg|png)", name)
