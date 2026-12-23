@@ -1,6 +1,8 @@
 """The server for ditto.
 
-GET  /voice?ph=<pronunciation>  raw 24 kHz float32 audio
+GET  /note?ph=&voice=&hz=&sec=   one syllable sung on a pitch, raw 24 kHz float32 audio
+GET  /note?ph=&voice=            gets a syllable ready ahead of time (empty reply)
+GET  /voice?ph=<pronunciation>   the spoken syllable (used by older copies of the page)
 POST /song   ["tune", [lines]]  saves a song, returns its short id
 GET  /song?id=<id>              returns a saved song
 """
@@ -13,6 +15,7 @@ from urllib.request import Request, urlopen
 
 import numpy as np
 import onnxruntime as ort
+import pyworld as pw
 from kokoro_onnx import Kokoro
 
 SITE = "https://cardinmoffett.github.io"
@@ -24,11 +27,66 @@ kokoro = Kokoro.from_session(session, os.environ.get("VOICES", "voices-v1.0.bin"
 lock = threading.Lock()                      # one sound at a time per instance
 
 
+VOICES = {"af_heart", "af_sky", "af_bella", "bf_emma", "am_santa", "am_michael", "am_puck", "am_onyx", "bm_george"}
+RATE, FRAME = 24000, 120                     # 120 samples = 5 ms
+
+
 @lru_cache(maxsize=2000)
-def voice(ph):
+def speak(ph, name="af_heart"):
     with lock:
-        audio, _ = kokoro.create(ph + ".", voice="af_heart", speed=0.85, is_phonemes=True, trim=False)
-    return np.asarray(audio, dtype="<f4").tobytes()
+        audio, _ = kokoro.create(ph + ".", voice=name, speed=0.85, is_phonemes=True, trim=False)
+    return np.asarray(audio, dtype="<f4")
+
+
+def voice(ph):
+    return speak(ph).tobytes()
+
+
+@lru_cache(maxsize=600)
+def analyze(ph, name):
+    """Take a spoken syllable apart into pitch, tone colour and breathiness, every 5 ms."""
+    x = speak(ph, name).astype(np.float64)
+    f0, t = pw.harvest(x, RATE, f0_floor=80, f0_ceil=450, frame_period=5.0)
+    sp, ap = pw.cheaptrick(x, f0, t, RATE), pw.d4c(x, f0, t, RATE)
+    energy = np.array([np.sqrt(np.mean(x[max(0, i * FRAME - 360):i * FRAME + 360] ** 2) + 1e-12)
+                       for i in range(len(f0))])
+    heard = np.where(energy > energy.max() * 0.04)[0]
+    start, end = heard[0], heard[-1] + 1
+    voiced = np.where((f0 > 0) & (energy > energy.max() * 0.1))[0]
+    first, last = (voiced[0], voiced[-1]) if len(voiced) else (start, end)
+    return f0, sp, ap, start, end, first, last
+
+
+@lru_cache(maxsize=1000)
+def note(ph, name, hz, seconds):
+    """Put the syllable back together on the note's pitch and length."""
+    f0, sp, ap, start, end, first, last = analyze(ph, name)
+    want = int(round(seconds / 0.005)) + 1
+    # Keep consonants their normal length; stretch only the voiced middle.
+    head, tail = first - start, end - last
+    core = want - head - tail
+    i = np.arange(want, dtype=float)
+    if core < want * 0.3:
+        source = start + i * (end - start) / want
+    else:
+        source = np.where(i < head, start + i,
+                          np.where(i < head + core, first + (i - head) * (last - first) / core,
+                                   last + (i - head - core)))
+    source = np.clip(source, 0, len(f0) - 1)
+    low = source.astype(int)
+    high = np.minimum(low + 1, len(f0) - 1)
+    mix = (source - low)[:, None]
+    pitch = np.where(f0[np.round(source).astype(int)] > 0, hz, 0.0)
+    y = pw.synthesize(pitch, np.ascontiguousarray(sp[low] * (1 - mix) + sp[high] * mix),
+                      np.ascontiguousarray(ap[low] * (1 - mix) + ap[high] * mix), RATE, 5.0)
+    length = int(round(seconds * RATE))
+    y = np.pad(y, (0, max(0, length - len(y))))[:length]
+    y *= 0.12 / np.sqrt(np.mean(y ** 2) + 1e-12)
+    fade = min(RATE // 100, length // 4)
+    ramp = np.linspace(0, 1, fade)
+    y[:fade] *= ramp
+    y[-fade:] *= ramp[::-1]
+    return y.astype("<f4").tobytes()
 
 
 # Saved songs are small files in a Cloud Storage bucket.
@@ -76,7 +134,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlparse(self.path)
         if url.path == "/":
-            return self.reply(200, b"ditto voice is up")
+            return self.reply(200, b"ditto voice is up (notes)")
         if url.path == "/song":
             key = parse_qs(url.query).get("id", [""])[0]
             if not re.fullmatch(r"[A-Za-z0-9_-]{8}", key):
@@ -87,6 +145,8 @@ class Handler(BaseHTTPRequestHandler):
                 print("load failed:", key, e, flush=True)
                 return self.reply(404 if getattr(e, "code", 0) == 404 else 500, b"could not load that")
         ph = parse_qs(url.query).get("ph", [""])[0].strip()
+        if url.path == "/note":
+            return self.sing(ph, parse_qs(url.query))
         if url.path != "/voice" or not 0 < len(ph) <= 80:
             return self.reply(400, b"bad request")
         try:
@@ -95,6 +155,25 @@ class Handler(BaseHTTPRequestHandler):
             print("failed:", repr(ph), e, flush=True)
             self.reply(500, b"could not voice that")
 
+
+    def sing(self, ph, query):
+        name = query.get("voice", [""])[0]
+        try:
+            hz = float(query.get("hz", ["0"])[0])
+            seconds = float(query.get("sec", ["0"])[0])
+        except ValueError:
+            return self.reply(400, b"bad request")
+        warm = "hz" not in query
+        if name not in VOICES or not 0 < len(ph) <= 80 or not (warm or 40 <= hz <= 1500 and 0.02 <= seconds <= 8):
+            return self.reply(400, b"bad request")
+        try:
+            if warm:
+                analyze(ph, name)
+                return self.reply(200, b"", "application/octet-stream")
+            self.reply(200, note(ph, name, round(hz, 2), round(seconds, 3)), "application/octet-stream")
+        except Exception as e:
+            print("failed:", repr(ph), name, hz, seconds, e, flush=True)
+            self.reply(500, b"could not sing that")
 
     def do_POST(self):
         length = int(self.headers.get("Content-Length") or 0)
