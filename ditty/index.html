@@ -294,8 +294,8 @@ function refresh() {
   if (making) return;
   const fresh = built === signature(), button = $("main");
   button.classList.remove("busy");
-  button.textContent = fresh ? "\u25B6 Play" : "Create ditty";
-  button.disabled = !fresh && !boxes.some(b => b.value.trim());
+  button.textContent = started !== null ? "\u25A0 Stop" : fresh ? "\u25B6 Play" : "Create ditty";
+  button.disabled = started === null && !fresh && !boxes.some(b => b.value.trim());
   $("share").disabled = !fresh;
 }
 
@@ -395,6 +395,7 @@ async function make() {
 function stop() {
   if (source) { source.onended = null; source.stop(); source = null; }
   started = null;
+  refresh();
 }
 
 function play() {
@@ -413,7 +414,8 @@ function play() {
   source.connect(ctx.destination);
   started = ctx.currentTime + 0.1;
   source.start(started);
-  source.onended = () => { started = null; draw(buffer.duration); };
+  source.onended = () => { started = null; draw(buffer.duration); refresh(); };
+  refresh();
   const tick = () => {
     if (started === null) return;
     draw(ctx.currentTime - started);
@@ -521,7 +523,7 @@ $("tune").onchange = () => {
 };
 boxes.forEach(b => b.addEventListener("change", prepare));
 boxes.forEach(b => b.addEventListener("input", refresh));
-$("main").onclick = () => built === signature() ? play() : make();
+$("main").onclick = () => started !== null ? stop() : built === signature() ? play() : make();
 $("share").onclick = share;
 $("debug").onclick = copyLog;
 window.onhashchange = () => location.reload();
