@@ -177,7 +177,7 @@ function restart(reason) {
 
 function startWorker() {
   note("starting voice worker");
-  worker = new Worker("worker.js?v=4");
+  worker = new Worker("worker.js?v=5");
   worker.onmessage = ({ data }) => {
     if (data.progress !== undefined) {
       if (making) progress(data.progress / 100 * 0.6);
@@ -529,6 +529,7 @@ navigator.serviceWorker?.getRegistrations().then(list => list.forEach(r => {
 }));
 start();
 refresh();
+load().catch(e => note("could not reach the voice server yet: " + e.message));
 </script>
 </body>
 </html>

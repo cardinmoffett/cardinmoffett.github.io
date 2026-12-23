@@ -83,24 +83,24 @@ function autotune({ x, sr, hop, periods, energy, loud, marks }, hz, seconds) {
   return out;
 }
 
-let voice, timing = "";
+const SERVER = "https://cardinmoffett-github-io-786820832148.europe-west1.run.app";
+let timing = "";
 const sounds = {}, notes = {};
 
-async function load() {
-  const { KokoroTTS } = await import("https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm");
-  voice = await KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX", {
-    dtype: "q8", device: "wasm",
-    progress_callback: p => {
-      if (p.status === "progress" && p.file.endsWith(".onnx")) postMessage({ progress: p.progress });
-    }
-  });
+async function get(path) {
+  const reply = await fetch(SERVER + path);
+  if (!reply.ok) throw new Error("the voice server answered " + reply.status);
+  return reply;
+}
+
+async function load() {                                // also wakes the server if it's asleep
+  await get("/");
 }
 
 async function prepare(sound) {                        // each sound is voiced and measured once
   if (sounds[sound]) return false;
-  const { input_ids } = voice.tokenizer(sound + ".", { truncation: true });
-  const audio = await voice.generate_from_ids(input_ids, { voice: "af_heart", speed: 0.85 });
-  sounds[sound] = analyze(audio.audio, audio.sampling_rate);
+  const audio = await (await get("/voice?ph=" + encodeURIComponent(sound))).arrayBuffer();
+  sounds[sound] = analyze(new Float32Array(audio), 24000);
   return true;
 }
 
