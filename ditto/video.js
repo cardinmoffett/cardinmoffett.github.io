@@ -328,6 +328,23 @@ const pictureNames = theme => {
   return [...names];
 };
 
+// ---- pictures you added yourself ----
+let mine = [];
+function setPhotos(list) {
+  for (let n = 0; n < 4; n++) delete IMG["mine" + n];
+  mine = list.map((p, n) => {
+    const key = SHOTS[p.id] ? p.id : "mine" + n;       // one of the app's own, or one you added
+    IMG[key] = p.image;
+    if (!SHOTS[p.id]) SHOTS[key] = [.5, .4, .5, .4];
+    return key;
+  });
+}
+// If you picked any, the video uses only those, taking turns every half line.
+function mineFor(w) {
+  const half = words.filter(x => x.line === w.line).length / 2;
+  return mine[(w.line * 2 + (w.index >= Math.floor(half) ? 1 : 0)) % mine.length];
+}
+
 // ---- the song being shown ----
 let theme = THEMES["Happy Birthday"], words = [], lineStarts = [], END = 0;
 
@@ -368,9 +385,9 @@ function background(scene, t, a) {
 
 // Every word at once, in short rows justified to the same width.
 function finale(t, a) {
-  const pics = pictureNames(theme).filter(k => SHOTS[k] && IMG[k]);
+  const pics = (mine.length ? mine : pictureNames(theme)).filter(k => SHOTS[k] && IMG[k]);
   if (!pics.length) DRAWN[theme.spare](t);
-  else if (theme.calm || pics.length < 3) shot(pics[0], t, a, true);
+  else if (pics.length < (mine.length ? 2 : 3) || theme.calm && !mine.length) shot(pics[0], t, a, true);
   else {                                          // a sliding wall of the song's pictures
     flat("#000");
     for (let r = 0; r < 4; r++) for (let i = 0; i < 6; i++) {
@@ -413,11 +430,12 @@ function scenery(t) {
   let n = -1;
   words.forEach((w, i) => { if (w.hits[0] <= t) n = i; });
   if (n < 0) {                                    // the intro
+    if (mine.length) shot(mine[0], t, t, theme.calm);
     if (theme.wild) {
-      tunnel(t);
+      if (!mine.length) tunnel(t);
       const left = Math.ceil((words[0].hits[0] - t) / BEAT), count = ["GO!", "1", "2", "3"][left - 1];
       if (count) STYLES.huge(count, (BEAT - (words[0].hits[0] - t) % BEAT) % BEAT, t);
-    } else background(theme.scenes[0], t, t)();
+    } else if (!mine.length) background(theme.scenes[0], t, t)();
     return;
   }
   const w = words[n], scene = sceneAt(n), a = t - w.hits[0];
@@ -428,7 +446,8 @@ function scenery(t) {
     g.rotate(Math.sin(t * 2.2) * (theme.wild ? .03 : .008)); g.scale(z, z); g.translate(Math.sin(t * 90) * j, Math.cos(t * 77) * j);
   }
   g.translate(-360, -360);
-  const current = theme.scenes[scene.number % theme.scenes.length], photoScene = !!(SHOTS[current[0]] && IMG[current[0]]);
+  const own = mine.length ? mineFor(w) : null;
+  const current = own ? [own] : theme.scenes[scene.number % theme.scenes.length], photoScene = !!(SHOTS[current[0]] && IMG[current[0]]);
   const extra = background(current, t, t - scene.since);
   g.restore();
   if (theme.tint) flat(theme.tint);
@@ -455,5 +474,5 @@ function draw(t) {
   text("ditto", 650, 682, "poppins", 40, "#ffffffcc");
 }
 
-return { load, prepare, draw };
+return { load, prepare, draw, setPhotos };
 })();

@@ -18,6 +18,18 @@ select{appearance:none;-webkit-appearance:none;background:#2c2350 url("data:imag
 input::placeholder{color:#8b80b3}
 button{padding:13px 8px;border-radius:999px;font-weight:700;background:#ff4f87}
 button:disabled{opacity:.4}
+#photos{display:flex;gap:8px;align-items:center}
+#thumbs{display:flex;gap:8px}
+#thumbs button{width:44px;height:44px;padding:0;border-radius:8px;background-size:cover;background-position:center;font-size:20px;text-shadow:0 0 4px #000}
+#add{flex:1;padding:9px 8px;background:transparent;border:1px solid #6a5a9e}
+.card #photos,.card #library{display:none}
+#library{position:fixed;inset:0;z-index:2;background:#17122b;padding:12px;display:flex;flex-direction:column;gap:10px}
+#libraryTop{display:flex;gap:8px}
+#upload{flex:1}
+#done{flex:none;min-width:30%;background:transparent;border:2px solid #ff4f87;color:#ff9dbb}
+#grid{flex:1;overflow:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;align-content:start}
+#grid button{aspect-ratio:1;padding:0;border-radius:8px;background-size:cover;background-position:center;border:3px solid transparent;font-size:28px;text-shadow:0 0 6px #000}
+#grid button.on{border-color:#ff4f87}
 #actions{display:flex;gap:8px;margin-top:auto;padding-top:4px}
 #main{flex:1}
 #share,#own{background:transparent;border:2px solid #ff4f87;color:#ff9dbb}
@@ -42,11 +54,14 @@ button:disabled{opacity:.4}
 <input class="line" placeholder="Line 2" autocapitalize="off">
 <input class="line" placeholder="Line 3 (optional)" autocapitalize="off">
 <input class="line" placeholder="Line 4 (optional)" autocapitalize="off">
+<div id="photos"><div id="thumbs"></div><button id="add">Add photos</button></div>
+<input id="files" type="file" accept="image/*" multiple hidden>
+<div id="library" hidden><div id="libraryTop"><button id="upload">Upload from camera roll</button><button id="done">Done</button></div><div id="grid"></div></div>
 <div id="actions"><button id="main">Generate</button><button id="share" hidden>Share</button></div>
 <button id="own">Make your own</button>
 <div id="toast" role="status" hidden></div>
 
-<script src="video.js?v=3"></script>
+<script src="video.js?v=4"></script>
 <script type="module">
 const $ = id => document.getElementById(id);
 
@@ -416,7 +431,101 @@ function backing(mix, tune, beat, intro, beats) {
 }
 
 // One main button: Generate, a progress bar, then Play. After an edit it says Update.
-const signature = () => JSON.stringify([$("tune").value, boxes.map(b => b.value.trim())]);
+const signature = () => JSON.stringify([$("tune").value, boxes.map(b => b.value.trim()), photos.map(p => p.n)]);
+
+// Your own pictures: up to four, shrunk on the phone before they go anywhere.
+let photos = [], photoCount = 0;
+const loadImage = src => new Promise((done, fail) => {
+  const i = new Image();
+  i.onload = () => done(i);
+  i.onerror = () => fail(new Error("could not read that picture"));
+  i.src = src;
+});
+async function shrink(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const big = await loadImage(url), k = Math.min(1, 900 / Math.max(big.width, big.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(big.width * k);
+    canvas.height = Math.round(big.height * k);
+    canvas.getContext("2d").drawImage(big, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise(done => canvas.toBlob(done, "image/jpeg", 0.82));
+    return { blob, image: await loadImage(canvas.toDataURL("image/jpeg", 0.82)), n: ++photoCount };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+// The library: your current pictures, plus everything either of you has uploaded.
+const STOCK = ["horse", "action", "duck", "bar", "bear", "carrot", "creature", "drive", "heli", "july", "lawn", "pool", "poster", "prunes", "weather"];
+let shelf = [];                                    // uploaded ids, newest first
+const sheet = id => id === "horse" || id === "action";     // these two are 6-by-5 sheets of moving frames
+const address = id => STOCK.includes(id) ? "pics/" + id + ".jpg" : SERVER + "/photo?id=" + encodeURIComponent(id);
+const chosen = id => photos.find(p => p.id === id);
+
+function tile(id, src, mark) {
+  const b = document.createElement("button");
+  b.style.backgroundImage = "url(" + src + ")";
+  if (sheet(id)) { b.style.backgroundSize = "600% 500%"; b.style.backgroundPosition = "0 0"; }
+  b.textContent = mark;
+  return b;
+}
+function change() { stop(); showPhotos(); refresh(); }
+function showPhotos() {
+  $("thumbs").replaceChildren(...photos.map(p => {
+    const b = tile(p.id, p.src, "×");
+    b.setAttribute("aria-label", "Remove photo");
+    b.onclick = () => { if (making) return; photos = photos.filter(x => x !== p); change(); };
+    return b;
+  }));
+  if ($("library").hidden) return;
+  // uploads that have not reached the server yet still show, so they can be unpicked
+  const ids = [...new Set([...photos.filter(p => !p.id).map(p => p), ...shelf, ...STOCK])];
+  $("grid").replaceChildren(...ids.map(entry => {
+    const local = typeof entry === "object" ? entry : chosen(entry);
+    const id = typeof entry === "object" ? undefined : entry;
+    const b = tile(id, local ? local.src : address(id), local ? "✓" : "");
+    b.classList.toggle("on", !!local);
+    b.onclick = async () => {
+      if (making) return;
+      if (local) photos = photos.filter(x => x !== local);
+      else if (photos.length < 4) {
+        try { photos.push({ id, src: address(id), image: await loadImage(address(id)), n: ++photoCount }); }
+        catch (e) { note("could not add that picture: " + e.message); }
+      }
+      change();
+    };
+    return b;
+  }));
+}
+async function upload(p) {
+  p.id = p.id || await server("/photo", { method: "POST", body: new Blob([p.blob], { type: "text/plain" }) });
+  if (!shelf.includes(p.id)) shelf.unshift(p.id);
+}
+$("add").onclick = async () => {
+  if (making) return;
+  stop();
+  $("library").hidden = false;
+  showPhotos();
+  try { shelf = JSON.parse(await server("/library")); showPhotos(); }
+  catch (e) { note("could not list the library: " + e.message); }
+};
+$("done").onclick = () => $("library").hidden = true;
+$("upload").onclick = () => $("files").click();
+$("files").onchange = async () => {
+  const files = [...$("files").files];
+  $("files").value = "";
+  $("upload").textContent = "Uploading…";
+  for (const file of files) {
+    try {
+      const p = await shrink(file);
+      p.src = p.image.src;
+      if (photos.length < 4) photos.push(p);       // the first few are picked for you
+      await upload(p);
+    } catch (e) { note("upload failed: " + e.message); }
+    change();
+  }
+  $("upload").textContent = "Upload from camera roll";
+};
 let built = null, furthest = 0, failed = false, heard = false, made = "";
 let card = false;                                  // true when someone opened a link you sent
 
@@ -520,6 +629,7 @@ async function make() {
     URL.revokeObjectURL(player.src);
     player.src = URL.createObjectURL(wav(mix.map(v => v / peak)));
     await pictures;
+    Video.setPhotos(photos);
     Video.prepare(events, total, beat, name);
     built = wanted;
     made = JSON.parse(wanted)[0];
@@ -601,9 +711,14 @@ async function server(path, options = {}) {
 }
 
 async function shareLink() {
-  const song = JSON.stringify([$("tune").value, boxes.map(b => b.value)]);
   const here = location.origin + location.pathname;
+  const words = [$("tune").value, boxes.map(b => b.value)];
+  let song = JSON.stringify(words);
   try {
+    if (photos.length) {
+      for (const p of photos) await upload(p);
+      song = JSON.stringify([...words, photos.map(p => p.id)]);
+    }
     return SERVER + "/s/" + await server("/song", { method: "POST", body: song });
   } catch (e) {
     note("could not save the song: " + e.message);
@@ -625,7 +740,7 @@ async function share() {
     copied($("share"));
   } catch (e) {
     note("copy failed: " + e.message);
-    prompt("Copy this link:", await link);
+    prompt("Copy this link:", await link.catch(() => ""));
   }
   $("share").disabled = false;
 }
@@ -665,6 +780,12 @@ async function start() {
   }
   const known = shared && TUNES[shared[0]];
   if (known) $("tune").value = shared[0];
+  for (const id of (known && shared[2]) || []) {          // pictures sent with the song
+    try {
+      photos.push({ id, src: address(id), image: await loadImage(address(id)), n: ++photoCount });
+    } catch (e) { note("a photo did not load: " + e.message); }
+  }
+  showPhotos();
   const blank = location.search === "?new";         // came from "Make your own"
   fill(known ? [].concat(shared[1]).join("\n").split("\n") : blank ? [] : TUNES[$("tune").value].words);
   title(known ? "for you!" : "ditto");
