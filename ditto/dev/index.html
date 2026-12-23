@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ditto dev</title>
+<style>
+@font-face{font-family:anton;src:url(../fonts/anton-latin-400.woff2)}
+@font-face{font-family:bangers;src:url(../fonts/bangers-latin-400.woff2)}
+@font-face{font-family:marker;src:url(../fonts/permanent-marker-latin-400.woff2)}
+@font-face{font-family:poppins;src:url(../fonts/poppins-latin-800.woff2)}
+body{margin:0 auto;padding:12px;max-width:480px;height:100vh;height:100svh;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;background:#17122b;color:#fff;font:16px system-ui,sans-serif}
+#stage{flex:1;min-height:180px;container-type:size;display:flex;align-items:center;justify-content:center}
+canvas{width:100%;width:min(100cqw,100cqh);aspect-ratio:1;border-radius:14px;background:#2c2350;display:block;flex:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+select,input,button{box-sizing:border-box;font:inherit;color:#fff;margin:0;border:0;border-radius:10px}
+select,input{width:100%;padding:11px 12px;background-color:#241c42}
+select{appearance:none;-webkit-appearance:none;background:#2c2350 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 14px center;border:1px solid #6a5a9e;padding-right:36px}
+input::placeholder{color:#8b80b3}
+button{padding:13px 8px;border-radius:999px;font-weight:700;background:#ff4f87}
+button:disabled{opacity:.4}
+#actions{display:flex;gap:8px;margin-top:auto;padding-top:4px}
+#main{flex:1}
+#share,#own{background:transparent;border:2px solid #ff4f87;color:#ff9dbb}
+#share{flex:none;min-width:32%;padding-left:14px;padding-right:14px;white-space:nowrap}
+#main.busy{opacity:1;background:linear-gradient(90deg,#ff4f87 var(--done),#5a2a48 var(--done))}
+[hidden]{display:none!important}
+#own{display:none}
+.card body{justify-content:center}
+.card #stage{flex:none;container-type:normal}
+.card canvas{width:min(100%,70svh)}
+.card select,.card input,.card #share{display:none}
+.card #actions{margin-top:0}
+.card #own.show{display:block}
+#toast{position:fixed;left:50%;top:16px;transform:translateX(-50%);white-space:nowrap;background:#fff;color:#17122b;padding:8px 14px;border-radius:999px;font-weight:700}
+</style>
+</head>
+<body>
+<script>if (location.hash.length > 1 || location.search.startsWith("?s=")) document.documentElement.classList.add("card")</script>
+<div id="stage"><canvas id="video" width="720" height="720"></canvas></div>
+<select id="tune" aria-label="Song"></select>
+<input class="line" placeholder="Line 1" autocapitalize="off">
+<input class="line" placeholder="Line 2" autocapitalize="off">
+<input class="line" placeholder="Line 3 (optional)" autocapitalize="off">
+<input class="line" placeholder="Line 4 (optional)" autocapitalize="off">
+<div id="actions"><button id="main">Generate</button><button id="share" hidden>Share</button></div>
+<button id="own">Make your own</button>
+<div id="toast" role="status" hidden></div>
+
+<script src="video.js?v=1"></script>
+<script type="module">
+const $ = id => document.getElementById(id);
+
+// Debug log, saved on the phone as it goes so it survives a freeze or reload.
+let logs = [], previous = [];
+try {
+  previous = JSON.parse(localStorage.getItem("dittyLog") || "[]");
+} catch (e) {}
+function note(message) {
+  logs.push(new Date().toISOString().slice(11, 23) + " " + message);
+  logs = logs.slice(-200);
+  try { localStorage.setItem("dittyLog", JSON.stringify(logs)); } catch (e) {}
+}
+note("page opened | " + navigator.userAgent + " | cores " + navigator.hardwareConcurrency);
+addEventListener("error", e => note("ERROR " + e.message + " line " + e.lineno));
+addEventListener("unhandledrejection", e => note("ERROR " + (e.reason?.message || e.reason)));
+document.addEventListener("visibilitychange", () => note("page " + document.visibilityState));
+
+function copied(button) {
+  button.dataset.label = button.dataset.label || button.textContent;
+  button.textContent = "Copied to clipboard";
+  clearTimeout(button.timer);
+  button.timer = setTimeout(() => button.textContent = button.dataset.label, 2000);
+}
+
+async function copyLog() {
+  const text = "--- this visit ---\n" + logs.join("\n") + "\n--- previous visit ---\n" + previous.join("\n");
+  try {
+    await navigator.clipboard.writeText(text);
+    $("toast").textContent = "Copied to clipboard";
+    $("toast").hidden = false;
+    setTimeout(() => $("toast").hidden = true, 2000);
+  } catch (e) {
+    prompt("Copy the log:", text);
+  }
+}
+// Each tune has four musical lines: [notes, bass note for every "every" beats].
+// Notes are pitch:beats (beats default to 1).
+const TUNES = {
+  "Happy Birthday": { voice: "af_heart", bpm: 105, every: 3, lead: 1,
+    lines: [["60:.75 60:.25 62 60 65 64:2", [41,36]], ["60:.75 60:.25 62 60 67 65:2", [36,41]],
+            ["60:.75 60:.25 72 69 65 64 62", [41,46]], ["70:.75 70:.25 69 65 67 65:3", [41,41]]],
+    words: ["happy birthday to you", "happy birthday to you", "happy birthday dear buddy", "happy birthday to you"] },
+  "Twinkle Twinkle": { voice: "af_sky", bpm: 100, every: 2,
+    lines: [["60 60 67 67 69 69 67:2", [48,48,53,48]], ["65 65 64 64 62 62 60:2", [53,48,43,48]],
+            ["67 67 65 65 64 64 62:2", [48,53,48,43]], ["65 65 64 64 62 62 60:2", [53,48,43,48]]],
+    words: ["tiny little telephone", "sing a song for me at home", "hum a tune and tap your toes", "where it goes nobody knows"] },
+  "Jingle Bells": { voice: "am_santa", bpm: 130, every: 4,
+    lines: [["64 64 64:2 64 64 64:2", [48,48]], ["64 67 60:1.5 62:.5 64:4", [48,48]],
+            ["65 65 65:1.5 65:.5 65 64 64 64:.5 64:.5", [53,48]], ["67 67 65 62 60:4", [43,48]]],
+    words: ["ditto time ditto time", "sing it all the day", "oh what joy to make my phone", "say silly things to you"] },
+  "Ode to Joy": { voice: "bm_george", bpm: 110, every: 4,
+    lines: [["64 64 65 67 67 65 64 62 60 60 62 64 64:1.5 62:.5 62:2", [48,43,48,43]],
+            ["64 64 65 67 67 65 64 62 60 60 62 64 62:1.5 60:.5 60:2", [48,43,48,48]],
+            ["62 62 64 60 62 64:.5 65:.5 64 60 62 64:.5 65:.5 64 62 60 62 55:2", [43,48,43,43]],
+            ["64 64 65 67 67 65 64 62 60 60 62 64 62:1.5 60:.5 60:2", [48,43,48,48]]],
+    words: ["i am singing you a ditto on my very little phone", "and i really hope you like it cause i made it just for you",
+            "this is where it gets exciting hold on tight and sing along", "now the song is nearly over thank you very much for listening"] },
+  "Row Your Boat": { voice: "bf_emma", bpm: 90, every: 2,
+    lines: [["60 60 60:.67 62:.33 64", [48,48]], ["64:.67 62:.33 64:.67 65:.33 67:2", [48,48]],
+            ["72:.33 72:.33 72:.34 67:.33 67:.33 67:.34 64:.33 64:.33 64:.34 60:.33 60:.33 60:.34", [48,48]],
+            ["67:.67 65:.33 64:.67 62:.33 60:2", [43,48]]],
+    words: ["sing sing sing a song", "loudly in the hall", "bing bong bing bong bing bong bing bong bing bong bing bong", "that is all for now"] },
+  // Chorus of Luigi Denza's 1880 song. Beats here are dotted quarters (6/8 time).
+  "Funiculi Funicula": { voice: "am_michael", bpm: 112, every: 2, triple: true, pickup: 1.333,   // line 3 starts with la-LAA-la before the downbeat
+    lines: [["71 69 71 69 72:.667 71:.333 69:.667 72:.333 71:2", [43,43,43,48]],
+            ["71 69 71 69 72:.667 71:.333 69:.667 72:.333 67:.667", [43,43,43,48]],
+            ["64:.333 64:.667 64:.333 64:.667 64:.333 64:.667 64:.333 64:.667 64:.333 64:.667 64:.333 64:.667 64:.333 64:.667 64:.333 72:2", [43,48,43,48]],
+            ["74:.667 72:.333 71:.667 69:.333 67:.667 64:.333 65:.667 66:.333 67:.667 65:.333 64:.667 62:.333 60:2", [53,48,43,48]]],
+    words: ["pizza pasta la la la la la", "Olive Garden la la la la la", "la la la la la la la la la la la la la la la laaaaa", "pizza pasta Olive Garden la la la la la"] },
+  "Jingle: Moon Puffs cereal": { voice: "af_bella", bpm: 126, every: 2,
+    lines: [["62 62:.5 64:.5 67 62 71:.5 71:.5 69 67:2", [43,43,48,43]],
+            ["64 64:.5 66:.5 67 64 69:.5 69:.5 67 62:2", [48,48,50,50]],
+            ["67:.5 67:.5 67 69:.5 69:.5 69 71:.5 71:.5 71 72 71", [43,50,43,48]],
+            ["74 71:.5 67:.5 69 66 67:4", [43,50,43,43]]],
+    words: ["wake up wake up it's time for Moon Puffs", "shiny crunchy sugar in a spoon", "one for you and two for me and three for Dad", "Moon Puffs yeah yeah yeah"] },
+  "Jingle: Turbo Frog toy": { voice: "am_puck", bpm: 138, every: 2,
+    lines: [["64:.5 64:.5 67 64:.5 64:.5 67 69:.5 69:.5 69:.5 69:.5 67:2", [48,48,53,48]],
+            ["65:.5 65:.5 69 65:.5 65:.5 69 71:.5 71:.5 71:.5 71:.5 69:2", [53,53,43,53]],
+            ["72 71:.5 69:.5 67 64 69 67:.5 65:.5 64 62", [48,48,53,43]],
+            ["67 67 69 71 72:4", [43,43,48,48]]],
+    words: ["Turbo Frog Turbo Frog watch him jump and go", "Turbo Frog Turbo Frog faster than your bro", "batteries are not included at all", "only at the mall"] },
+  "Jingle: Crazy Bob's cars": { voice: "am_onyx", bpm: 108, every: 2,
+    lines: [["67 64:.5 67:.5 69 67 64:.5 64:.5 62 60:2", [48,53,48,48]],
+            ["65 62:.5 65:.5 67 65 62:.5 62:.5 64 67:2", [50,50,43,43]],
+            ["69:.5 69:.5 69 69 72 67:.5 67:.5 67 67 64", [53,53,48,48]],
+            ["67 67:.5 69:.5 71 74 72:4", [43,43,48,48]]],
+    words: ["Crazy Bob has got a deal for you", "no down payment on a wagon too", "come on down today we're open all night", "down at Bob's on Route Nine"] },
+  // Originals, one per style. "m" marks a minor chord; "band" picks the backing.
+  "Country: My Old Truck": { voice: "am_michael", band: "country", bpm: 104, every: 4,
+    lines: [["55 60 60 62 64 62 60:2", [48,53]], ["55 60 60 62 64 64 62:2", [48,43]],
+            ["65 65 69 69 67 65 64:2", [53,48]], ["62 62 67 65 64 62 60:2", [43,48]]],
+    words: ["my old truck broke down on me", "and my dog ran off with Lee", "now i'm sitting on the porch", "with a pickle and a fork"] },
+  "R&B: Half a Burrito": { voice: "af_heart", band: "rnb", bpm: 76, every: 4,
+    lines: [["69:1.5 67:.5 64 67 69 67 64:2", [53,"52m"]], ["65:.5 65:.5 69:1.5 67:.5 65 64 62 64:2", ["50m",48]],
+            ["72:2 69 67 65:.5 64:.5 65 67:2", [53,"52m"]], ["69 67 65 64 62:.5 64:.5 62 60:2", ["50m",48]]],
+    words: ["baby you know i need you", "like a waffle needs the syrup", "ooh girl come back to my couch", "i saved you half a burrito"] },
+  "Hip Hop: Rotisserie": { voice: "am_puck", band: "hiphop", bpm: 90, every: 4,
+    lines: [["57:.5 57:.5 57 57:.5 57:.5 57:.5 60 57:.5 57:.5 57:.5 55:2", ["45m","45m"]],
+            ["57:.5 57:.5 57 57:.5 57:.5 57:.5 60 57:.5 57:.5 57:.5 55:2", [41,43]],
+            ["57:.5 57:.5 60:.5 57:.5 57 57:.5 57:.5 57:.5 60 57:.5 57:.5 55:1.5", ["45m","45m"]],
+            ["57:.5 57:.5 57 57 60 57:.5 57:.5 57 55:2", [41,"45m"]]],
+    words: ["yo i roll up to the party in my socks", "got a rotisserie chicken in a box", "everybody staring cause they know i'm the boss", "who put all this gravy on my crocs"] },
+  "Pop: Dancing in My Car": { voice: "af_sky", band: "pop", bpm: 120, every: 4,
+    lines: [["67 67 69 67:.5 72:1.5 71:.5 69:.5 67 67", [48,43]], ["69 69 72 69:.5 72:1.5 71:.5 69:.5 67 65", ["45m",53]],
+            ["72:.5 76 72:.5 76 74:.5 72:.5 72:.5 71 69:.5 67:2", [48,43]], ["69:.5 72 69:.5 72 71:.5 69:.5 69:.5 67 65:.5 64:2", ["45m",53]]],
+    words: ["oh oh oh i'm dancing in my car", "windows down i'm singing like a star", "tonight tonight we're never going home", "except at ten because i'm kind of tired"] },
+  "Rock: Wear the Coat": { voice: "af_bella", band: "rock", bpm: 140, every: 4,
+    lines: [["64 64 67 64:.5 67:.5 69 71:.5 69:.5 67:2", [40,45]], ["64 64 67 64:.5 67:.5 69 71:.5 69:.5 67:2", [40,45]],
+            ["71 71 74 71:.5 71:.5 74 76:.5 74:.5 71:2", [43,45]], ["71 71 71 69:.5 67:.5 69 67:.5 64:.5 64:2", [40,40]]],
+    words: ["turn it up until the windows break", "rock all night and then we eat some cake", "my mom says i have to wear a coat", "no no no i will not wear the coat"] },
+  "Metal: Toaster of Doom": { voice: "am_onyx", band: "metal", bpm: 150, every: 4,
+    lines: [["64 67 64 67 65 64 64:2", [40,41]], ["64 67 64 67 65 64 64:2", [40,43]],
+            ["69 69 71 72 71 69 71:2", [45,43]], ["65 65 67 65 64 64 64:2", [41,40]]],
+    words: ["behold the toaster of doom", "it burns the bread of the world", "crumbs fall like rain from the sky", "and butter cannot save you"] },
+  "Yodel: Goat Shoe": { voice: "bf_emma", band: "yodel", bpm: 128, every: 4,
+    lines: [["67 72:.5 76 67 79 72:.5 76 67 72", [48,48]], ["67 72 76 72 79 76 74 72", [43,48]],
+            ["67:.5 79:.5 67:.5 79:.5 69:.5 77:.5 69:.5 77:.5 71:.5 74:.5 72:3", [53,48]], ["67 76 72 79 76 74 67 72", [43,48]]],
+    words: ["yo duh lay hee hoo duh lay hee hoo", "my goat has got a brand new shoe", "lay ee lay ee lay ee lay ee lay ee hoo", "he yodels better than i do"] }
+};
+
+const parse = notes => notes.split(" ").map(n => n.split(":")).map(([m, b]) => [+m, +(b || 1)]);
+const boxes = [...document.querySelectorAll(".line")];
+
+// Make a line's notes match its syllable count without changing how long the line lasts.
+function fit(notes, count) {
+  const out = notes.map(n => [...n]);
+  while (out.length < count) {                       // too many words: split the longest note
+    let i = 0;
+    out.forEach((n, k) => { if (n[1] > out[i][1] + 0.01) i = k; });
+    const [midi, beats] = out[i];
+    out.splice(i, 1, [midi, beats / 2], [midi, beats / 2]);
+  }
+  while (out.length > count) {                       // too few: join the shortest neighbours
+    let i = 0;
+    for (let k = 1; k < out.length - 1; k++)
+      if (out[k][1] + out[k + 1][1] < out[i][1] + out[i + 1][1] - 0.01) i = k;
+    const last = i + 1 === out.length - 1;           // keep the line's final pitch
+    out.splice(i, 2, [out[last ? i + 1 : i][0], out[i][1] + out[i + 1][1]]);
+  }
+  return out;
+}
+
+// Pronounce a whole word, then cut its sounds into the number of parts you typed.
+function splitSounds(ipa, count) {
+  const vowels = [...ipa.matchAll(/[aeiouæɑɒɔəɛɜɪʊʌɚɝɐᵻ][aeiouæɑɒɔəɛɜɪʊʌɚɝɐᵻː]*/g)];
+  if (vowels.length !== count) return null;
+  const cuts = [0];
+  for (let i = 1; i < count; i++) {
+    const from = vowels[i - 1].index + vowels[i - 1][0].length, to = vowels[i].index;
+    const gap = ipa.slice(from, to), sounds = gap.replace(/[ˈˌ]/g, "");
+    const marks = gap.length - gap.replace(/[ˈˌ]+$/, "").length;   // stress stays with its vowel
+    let cut = to - marks;
+    if (sounds && !sounds.endsWith("ŋ")) cut -= /(tʃ|dʒ)$/.test(sounds) ? 2 : 1;
+    cuts.push(cut);
+  }
+  return cuts.map((c, i) => ipa.slice(c, cuts[i + 1]));
+}
+
+let lib, worker, ready, events = [], playing = false, nextId = 0;
+const player = new Audio();
+const waiting = {};
+
+// If the voice goes quiet for too long, restart it instead of waiting forever.
+function ask(message) {
+  return new Promise((resolve, reject) => {
+    const id = ++nextId;
+    const w = waiting[id] = { resolve, reject, limit: message.sound ? 60000 : 300000 };
+    watch(id, w);
+    worker.postMessage({ id, ...message });
+  });
+}
+
+function watch(id, w) {
+  clearTimeout(w.timer);
+  w.timer = setTimeout(() => restart("no answer from the voice after " + w.limit / 1000 + " s"), w.limit);
+}
+
+function restart(reason) {
+  note("RESTART " + reason);
+  if (worker) worker.terminate();
+  worker = ready = null;
+  for (const id in waiting) {
+    clearTimeout(waiting[id].timer);
+    waiting[id].reject(new Error(reason + ". Tap the button again."));
+    delete waiting[id];
+  }
+}
+
+function startWorker() {
+  note("starting voice worker");
+  worker = new Worker("../worker.js?v=9");
+  worker.onmessage = ({ data }) => {
+    if (data.log) {
+      note("  worker: " + data.log);
+      for (const id in waiting) watch(id, waiting[id]);      // still trying
+      return;
+    }
+    if (data.progress !== undefined) {
+      if (making) progress(data.progress / 100 * 0.6);
+      for (const id in waiting) watch(id, waiting[id]);      // still downloading
+      return;
+    }
+    const w = waiting[data.id];
+    if (!w) return;
+    clearTimeout(w.timer);
+    delete waiting[data.id];
+    if (data.timing) note("  worker: " + data.timing);
+    if (data.error) { note("ERROR worker: " + data.error); w.reject(new Error(data.error)); }
+    else w.resolve(data.clip);
+  };
+  worker.onerror = e => restart("the voice stopped (" + (e.message || "unknown") + ")");
+}
+
+async function load() {
+  if (!ready) {
+    startWorker();
+    note("loading voice");
+    ready = Promise.all([
+      import("https://cdn.jsdelivr.net/npm/phonemizer@1.2.1/+esm").then(m => lib = m.phonemize),
+      ask({})
+    ]).catch(e => { ready = null; throw e; });
+  }
+  await ready;
+  note("voice ready");
+}
+
+const said = {};
+let speaking = Promise.resolve();
+function soundsFor(text) {
+  if (!(text in said)) {
+    said[text] = speaking.then(() => pronounce(text));
+    speaking = said[text].catch(() => { delete said[text]; });
+  }
+  return said[text];
+}
+
+async function pronounce(text) {
+  // iPhones type a curly apostrophe, so make it a plain one before tidying up.
+  const clean = text.toLowerCase().replace(/[\u2018\u2019\u02bc\u2032`\u00b4]/g, "'").replace(/[^a-z0-9' ]/g, " ").trim();
+  if (!clean) return "";
+  const slow = setTimeout(() => note("STUCK pronouncing: " + clean), 10000);
+  const result = await lib(clean, "en-us");
+  clearTimeout(slow);
+  return result.join(" ").replace(/r/g, "ɹ").replace(/x/g, "k").replace(/ʲ/g, "j").trim();
+}
+
+// Let the pronunciation tool say the word, then count the syllables it used.
+async function syllablesOf(line) {
+  const list = [], words = line.trim().split(/\s+/).filter(Boolean);
+  const shown = [];
+  for (const word of words) {
+    const ipa = await soundsFor(word);
+    if (!ipa) continue;
+    const count = (ipa.match(/[aeiouæɑɒɔəɛɜɪʊʌɚɝɐᵻ][aeiouæɑɒɔəɛɜɪʊʌɚɝɐᵻː]*/g) || []).length;
+    const pieces = (count > 1 && splitSounds(ipa, count)) || [ipa];
+    const index = shown.push(word) - 1;
+    pieces.forEach(sound => list.push({ sound: sound.trim(), index }));
+  }
+  return { list, words: shown };
+}
+
+// The band: drums, bass, strummed chords and a soft pad, all synthesized here.
+function backing(mix, tune, beat, intro, beats) {
+  const RATE = 24000, bar = tune.lead ? 3 : 4;
+  const hz = midi => 440 * Math.pow(2, (midi - 69) / 12);
+  const add = (start, length, volume, wave) => {
+    const from = Math.round(start * RATE);
+    for (let n = 0; n < length * RATE && from + n < mix.length; n++) {
+      const t = n / RATE;
+      mix[from + n] += volume * wave(t) * Math.min(1, t / 0.004, (length - t) / 0.01);
+    }
+  };
+  const tri = f => t => Math.asin(Math.sin(2 * Math.PI * f * t)) * 0.64;
+  const kick = at => add(at, 0.22, 0.32, t => Math.sin(2 * Math.PI * (50 * t + 3 * (1 - Math.exp(-30 * t)))) * Math.exp(-12 * t));
+  const noise = (at, length, volume, fall) => {
+    let last = 0;
+    add(at, length, volume, t => {
+      const r = Math.random() * 2 - 1, high = r - last;    // keeps only the hiss
+      last = r;
+      return high * Math.exp(-fall * t);
+    });
+  };
+
+  // a fuzzed power chord, for the loud songs
+  const fuzz = (at, length, root, volume, fall) => add(at, length, volume, t =>
+    Math.tanh(4 * [root + 12, root + 19, root + 24].reduce((v, m) => v + Math.sin(2 * Math.PI * hz(m) * t) + 0.4 * Math.sin(4 * Math.PI * hz(m) * t), 0)) * Math.exp(-fall * t));
+  const keys = (at, length, chord, volume, fall) => chord.forEach(m => add(at, length, volume,
+    t => (Math.sin(2 * Math.PI * hz(m) * t) + 0.25 * Math.sin(4 * Math.PI * hz(m) * t)) * Math.exp(-fall * t)));
+  const bass = (at, length, m, volume, fall) => add(at, length, volume, t => tri(hz(m))(t) * Math.exp(-fall * t));
+  const hat = (at, volume) => noise(at, 0.04, volume, 90), snare = at => noise(at, 0.16, 0.09, 28);
+
+  const bands = {
+    country(at, n, root, chord) {                      // boom-chick
+      if (n % 2 === 0) { kick(at); bass(at, beat * 0.6, n === 2 ? root + 7 : root, 0.18, 3); }
+      else noise(at, 0.07, 0.05, 60);
+      chord.forEach((m, i) => bass(at + beat / 2 + i * 0.015, beat * 0.4, m + 12, 0.035, 8));
+      hat(at, 0.015); hat(at + beat / 2, 0.02);
+    },
+    rnb(at, n, root, chord) {                          // slow and smooth
+      if (n === 0) { kick(at); keys(at, beat * 4, [...chord, root + (chord[1] - root === 15 ? 22 : 23)], 0.028, 0.5); bass(at, beat * 1.4, root, 0.17, 1); }
+      if (n === 2) { kick(at + beat / 2); bass(at + beat / 2, beat, root + 7, 0.13, 1.5); }
+      if (n % 2 === 1) noise(at, 0.1, 0.06, 40);
+      for (let k = 0; k < 3; k++) hat(at + k * beat / 3, 0.012);
+    },
+    hiphop(at, n, root, chord) {                       // deep bass, claps, busy hats
+      const sub = (when, len) => add(when, len, 0.28, t => Math.sin(2 * Math.PI * hz(root - 12 + (root < 43 ? 12 : 0)) * t) * Math.exp(-2 * t));
+      if (n === 0) { kick(at); sub(at, beat * 1.3); }
+      if (n === 1) kick(at + beat * 0.75);
+      if (n === 2) { kick(at + beat / 2); sub(at + beat / 2, beat * 1.2); }
+      if (n % 2 === 1) { snare(at); snare(at + 0.012); }
+      for (let k = 0; k < 4; k++) hat(at + k * beat / 4, k % 2 ? 0.01 : 0.022);
+      if (n === 0) keys(at, beat * 2, chord.map(m => m + 12), 0.018, 2);
+    },
+    pop(at, n, root, chord) {                          // four on the floor
+      kick(at);
+      if (n % 2 === 1) snare(at);
+      hat(at + beat / 2, 0.035);
+      keys(at + beat / 2, beat * 0.4, chord.map(m => m + 12), 0.035, 6);
+      bass(at, beat * 0.4, root, 0.13, 3); bass(at + beat / 2, beat * 0.4, root + 12, 0.1, 4);
+      for (let k = 0; k < 4; k++) keys(at + k * beat / 4, beat / 4, [chord[k % 3] + 24], 0.012, 8);
+    },
+    rock(at, n, root) {
+      if (n % 2 === 0) kick(at); else snare(at);
+      if (n === 2) kick(at + beat / 2);
+      for (let k = 0; k < 2; k++) {
+        hat(at + k * beat / 2, 0.03);
+        bass(at + k * beat / 2, beat * 0.45, root, 0.14, 2);
+        fuzz(at + k * beat / 2, beat * 0.48, root, 0.045, 2);
+      }
+    },
+    metal(at, n, root) {                               // double kick and chugging
+      for (let k = 0; k < 4; k++) kick(at + k * beat / 4);
+      if (n % 2 === 1) snare(at);
+      if (n === 0) noise(at, 1.2, 0.05, 3);            // crash
+      for (let k = 0; k < 2; k++) { fuzz(at + k * beat / 2, beat * 0.3, root, 0.065, 5); bass(at + k * beat / 2, beat * 0.3, root, 0.13, 4); }
+    },
+    yodel(at, n, root, chord) {                        // oom-pah
+      if (n % 2 === 0) bass(at, beat * 0.7, n === 2 ? root - 5 : root, 0.2, 3);
+      else chord.forEach(m => bass(at, beat * 0.35, m + 12, 0.055, 6));
+      if (n % 2 === 1) noise(at, 0.05, 0.03, 70);
+    }
+  };
+
+  const off = beat * (tune.triple ? 2 / 3 : 0.5);      // where the "and" of each beat falls
+  for (let b = 0; b < beats; b++) {
+    const at = b * beat, rel = b - intro - (tune.lead || 0);
+    const inBar = ((rel % bar) + bar) % bar;
+    const symbol = String(tune.bass[Math.min(tune.bass.length - 1, Math.max(0, Math.floor(rel / tune.every)))]);
+    const root = parseInt(symbol);
+    const chord = [root + 12, root + (symbol.endsWith("m") ? 15 : 16), root + 19];
+    if (tune.band) { bands[tune.band](at, inBar, root, chord); continue; }
+
+    if (inBar === 0 || inBar === 2 && bar === 4) kick(at);
+    if (bar === 4 ? inBar % 2 === 1 : inBar > 0) noise(at, 0.14, 0.07, 30);   // snare
+    noise(at, 0.04, 0.025, 90);                                              // hi-hat
+    noise(at + off, 0.04, 0.018, 90);
+
+    add(at, beat * 0.45, 0.13, t => tri(hz(root))(t) * Math.exp(-3 * t));      // bass
+    add(at + off, beat * (tune.triple ? 0.3 : 0.4), 0.09, t => tri(hz(root + 7))(t) * Math.exp(-4 * t));
+    chord.forEach((note, i) => {
+      add(at + off + i * 0.012, beat * (tune.triple ? 0.3 : 0.45), 0.035,                     // strum
+        t => (tri(hz(note))(t) + 0.3 * tri(hz(note) * 2)(t)) * Math.exp(-7 * t));
+      add(at, beat, 0.012, t => Math.sin(2 * Math.PI * hz(note) * t));       // pad
+    });
+  }
+}
+
+// One main button: Generate, a progress bar, then Play. After an edit it says Update.
+const signature = () => JSON.stringify([$("tune").value, boxes.map(b => b.value.trim())]);
+let built = null, furthest = 0, failed = false, heard = false, made = "";
+let card = false;                                  // true when someone opened a link you sent
+
+function refresh() {
+  if (making) return;
+  const fresh = built === signature(), button = $("main");
+  button.classList.remove("busy");
+  button.textContent = playing ? "\u25A0 Stop"
+    : fresh ? (card && heard ? "\u25B6 Play again" : "\u25B6 Play")
+    : failed ? "Try again" : card ? "Loading\u2026"
+    : made === $("tune").value ? "Update" : "Generate";
+  $("own").classList.toggle("show", card && heard && !playing);
+  button.disabled = !playing && !fresh && !boxes.some(b => b.value.trim());
+  $("share").hidden = !fresh;
+}
+
+function progress(fraction) {
+  furthest = Math.max(furthest, fraction);        // never slides backwards
+  $("main").style.setProperty("--done", Math.round(furthest * 100) + "%");
+}
+
+// Voice the syllables in the background as soon as a box is finished.
+let making = false, latest = 0;
+async function prepare() {
+  const mine = ++latest, typed = boxes.map(b => b.value.trim()).filter(Boolean);
+  const stale = () => making || mine !== latest;
+  const voice = TUNES[$("tune").value].voice;
+  try {
+    await load();
+    const sounds = new Set();
+    for (const text of typed) (await syllablesOf(text)).list.forEach(s => sounds.add(s.sound));
+    for (const sound of sounds) {
+      if (stale()) return;
+      await ask({ sound, voice, prepare: true });
+    }
+  } catch (e) {
+    note("prepare failed: " + e.message);
+  }
+}
+
+async function make() {
+  const tune = TUNES[$("tune").value], beat = 60 / tune.bpm;
+  const typed = boxes.map(b => b.value.trim()).filter(Boolean);
+  if (!typed.length) return;
+  note("MAKE " + $("tune").value + " " + JSON.stringify(typed));
+  stop();
+  making = true;
+  built = null;
+  const wanted = signature();
+  furthest = 0;
+  progress(0.03);
+  failed = false;
+  $("main").disabled = true;
+  $("share").hidden = true;
+  $("main").classList.add("busy");
+  $("main").textContent = card ? "Loading\u2026"
+    : made === $("tune").value ? "Updating\u2026" : "Generating\u2026";
+  const since = performance.now();
+  try {
+    const name = $("tune").value, pictures = Video.load(name, SERVER);
+    const found = Video.find(typed, note);            // pictures to go with the words
+    await load();
+    const floor = furthest;                           // whatever loading the voice used up
+    const lines = [];
+    for (const text of typed) {
+      note("counting syllables: " + text);
+      const line = await syllablesOf(text);
+      if (line.list.length) lines.push(line);
+    }
+    if (!lines.length) throw new Error("type some words first");
+    // Short ditties use the opening lines plus the tune's real last line, so they sound finished.
+    const phrases = tune.lines.slice(0, lines.length - 1).concat([tune.lines[3]]);
+    lines.forEach((line, n) => line.notes = fit(parse(phrases[n][0]), line.list.length));
+    // With three lines the early-starting third phrase is skipped, so line 2 keeps its full length.
+    if (tune.pickup && lines.length === 3) lines[1].notes[lines[1].notes.length - 1][1] += tune.pickup;
+    const intro = tune.lead ? 5 : 4;                  // beats before the singing starts
+    const length = lines.flatMap(l => l.notes).reduce((sum, n) => sum + n[1], 0);
+    const total = (intro + length) * beat;
+    const mix = new Float32Array(Math.ceil((total + 3) * 24000))   // room to show all the words at the end;
+    const count = lines.reduce((sum, l) => sum + l.list.length, 0);
+    let at = intro * beat, done = 0;
+    events = [{ t: 0, line: 0, shown: [], index: -1 }];
+    for (let n = 0; n < lines.length; n++) {
+      const { list, words, notes } = lines[n];
+      for (let i = 0; i < list.length; i++) {
+        const [midi, beats] = notes[i], { sound, index } = list[i];
+        progress(floor + (0.97 - floor) * done++ / count);
+        // The men sing an octave lower, where their voices sound natural.
+        const hz = 440 * Math.pow(2, (midi - 69) / 12) / (/^.m_/.test(tune.voice) ? 2 : 1);
+        note("sing " + done + "/" + count + " [" + sound + "] " + Math.round(hz) + " Hz " + (beats * beat).toFixed(2) + " s");
+        const clip = await ask({ sound, voice: tune.voice, hz, seconds: beats * beat * 0.95 });
+        mix.set(clip.subarray(0, mix.length - Math.round(at * 24000)), Math.round(at * 24000));
+        events.push({ t: at, line: n, shown: words.slice(0, index + 1), index, step: i });
+        at += beats * beat;
+      }
+    }
+    note("adding band");
+    const bass = phrases.flatMap(p => p[1]);
+    backing(mix, { ...tune, bass }, beat, intro, Math.ceil(intro + length - 0.01));
+    let peak = 1;
+    for (const v of mix) peak = Math.max(peak, Math.abs(v));
+    URL.revokeObjectURL(player.src);
+    player.src = URL.createObjectURL(wav(mix.map(v => v / peak)));
+    await pictures;
+    await found;
+    Video.prepare(events, total, beat, name);
+    built = wanted;
+    made = JSON.parse(wanted)[0];
+    note("ready in " + ((performance.now() - since) / 1000).toFixed(1) + " s");
+    title(card ? "for you!" : "ditto");
+  } catch (e) {
+    note("FAILED " + e.message);
+    failed = true;
+  }
+  making = false;
+  refresh();
+}
+
+// The finished song as a WAV file, 16-bit mono.
+function wav(samples) {
+  const view = new DataView(new ArrayBuffer(44 + samples.length * 2));
+  const text = (at, value) => [...value].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+  const long = (at, value) => view.setUint32(at, value, true);
+  const short = (at, value) => view.setUint16(at, value, true);
+  text(0, "RIFF"); long(4, 36 + samples.length * 2); text(8, "WAVEfmt ");
+  long(16, 16); short(20, 1); short(22, 1); long(24, 24000); long(28, 48000); short(32, 2); short(34, 16);
+  text(36, "data"); long(40, samples.length * 2);
+  samples.forEach((v, i) => view.setInt16(44 + i * 2, v * 32767, true));
+  return new Blob([view], { type: "audio/wav" });
+}
+
+function stop() {
+  if (playing) player.pause();
+  playing = false;
+  refresh();
+}
+
+function play() {
+  if (navigator.audioSession) navigator.audioSession.type = "playback";
+  player.currentTime = 0;
+  playing = true;
+  note("play");
+  player.play().catch(e => { note("play failed: " + e.message); stop(); });
+  $("own").classList.remove("show");
+  refresh();
+  const tick = () => {
+    if (!playing) return;
+    draw(player.currentTime);
+    requestAnimationFrame(tick);
+  };
+  tick();
+}
+
+player.onended = () => { playing = false; heard = true; draw(player.duration); refresh(); };
+// A phone call or another app can pause it from outside.
+player.onpause = () => { if (playing && player.paused && !player.ended) stop(); };
+
+const g = $("video").getContext("2d");
+const draw = time => Video.draw(time);
+function title(text) {
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.fillStyle = "#2c2350";
+  g.fillRect(0, 0, 720, 720);
+  g.fillStyle = "#fff";
+  g.font = "900 90px system-ui, sans-serif";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText(text, 360, 360);
+}
+
+// Sharing saves the words on the server and copies a short link to them.
+// If saving fails, the link carries the words itself, after the #.
+const SERVER = "https://ditto-786820832148.us-east1.run.app";
+
+async function server(path, options = {}) {
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 20000);
+  try {
+    const response = await fetch(SERVER + path, { ...options, signal: stop.signal });
+    if (!response.ok) throw new Error("server said " + response.status);
+    return await response.text();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function shareLink() {
+  const song = JSON.stringify([$("tune").value, boxes.map(b => b.value)]);
+  const here = location.origin + location.pathname;
+  try {
+    return here + "?s=" + await server("/song", { method: "POST", body: song });
+  } catch (e) {
+    note("could not save the song: " + e.message);
+    return here + "#" + encodeURIComponent(song);
+  }
+}
+
+async function share() {
+  const link = shareLink();
+  $("share").disabled = true;
+  try {
+    // iPhones only allow copying right at the tap, so hand over the link as a promise.
+    if (window.ClipboardItem) {
+      await navigator.clipboard.write([new ClipboardItem({
+        "text/plain": link.then(text => new Blob([text], { type: "text/plain" })) })]);
+    } else {
+      await navigator.clipboard.writeText(await link);
+    }
+    copied($("share"));
+  } catch (e) {
+    note("copy failed: " + e.message);
+    prompt("Copy this link:", await link);
+  }
+  $("share").disabled = false;
+}
+
+const fill = words => boxes.forEach((b, i) => b.value = words[i] || "");
+
+async function savedSong(id) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return JSON.parse(await server("/song?id=" + encodeURIComponent(id)));
+    } catch (e) {
+      note("loading the song, attempt " + attempt + ": " + e.message);
+      if (attempt === 4) throw e;
+      await new Promise(next => setTimeout(next, attempt * 2000));
+    }
+  }
+}
+
+async function start() {
+  for (const name in TUNES) $("tune").add(new Option(name));
+  const id = new URLSearchParams(location.search).get("s");
+  let shared;
+  if (id) {
+    $("main").textContent = "Loading\u2026";
+    $("main").disabled = true;
+    title("for you!");
+    try {
+      shared = await savedSong(id);
+    } catch (e) {
+      $("main").textContent = "Try again";
+      $("main").disabled = false;
+      $("main").onclick = () => location.reload();
+      return false;
+    }
+  } else {
+    try { shared = JSON.parse(decodeURIComponent(location.hash.slice(1))); } catch (e) {}
+  }
+  const known = shared && TUNES[shared[0]];
+  if (known) $("tune").value = shared[0];
+  const blank = location.search === "?new";         // came from "Make your own"
+  fill(known ? [].concat(shared[1]).join("\n").split("\n") : blank ? [] : TUNES[$("tune").value].words);
+  title(known ? "for you!" : "ditto");
+  card = !!known;
+  document.documentElement.classList.toggle("card", card);
+  return true;
+}
+
+// Picking a tune always brings in that tune's own words.
+$("tune").onchange = () => {
+  latest++;                                       // drop any preparation of the old words
+  fill(TUNES[$("tune").value].words);
+  Video.load($("tune").value, SERVER);
+  failed = false;
+  refresh();
+};
+boxes.forEach(b => b.addEventListener("change", prepare));
+boxes.forEach(b => b.addEventListener("input", () => { failed = false; refresh(); }));
+$("own").onclick = () => { stop(); location.href = location.pathname + "?new"; };
+$("main").onclick = () => playing ? stop() : built === signature() ? play() : make();
+$("share").onclick = share;
+// Hold the video for a second to copy the debug log.
+let pressed = 0;
+$("video").onpointerdown = () => pressed = Date.now();
+$("video").onpointerup = () => { if (pressed && Date.now() - pressed > 800) copyLog(); pressed = 0; };
+$("video").onpointercancel = () => pressed = 0;
+$("video").oncontextmenu = e => e.preventDefault();
+window.onhashchange = () => location.reload();
+// Turn off the old "turbo" helper if this phone still has it.
+navigator.serviceWorker?.getRegistrations().then(list => list.forEach(r => {
+  if (r.scope === new URL("./", location.href).href) r.unregister();
+}));
+start().then(ok => {
+  if (!ok) return;
+  refresh();
+  if (card) make();                                // get the song ready while they look
+  else load().catch(e => note("could not reach the voice server yet: " + e.message));
+});
+</script>
+</body>
+</html>
