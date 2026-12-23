@@ -328,53 +328,22 @@ const pictureNames = theme => {
   return [...names];
 };
 
-// ---- pictures found to go with the words (Openverse: free, openly licensed, no key) ----
-const DULL = new Set(("a an and are as at be been but by can cannot come did do does down for from get go going got had has have he her here him his how i if in into is it its just kind like make me my new no not now of off oh on one ooh or our out over she so some than that the their them then there they this to too two until up very was we were what when where who will with would yeah yes yo you your all because behold cause every everybody know says said need never really hope day time back sitting broke ran gonna wanna got".split(" ")));
-const keyword = line => line.toLowerCase().replace(/[\u2019]/g, "'").replace(/'s\b/g, "").replace(/[^a-z ]/g, " ")
-  .split(/\s+/).filter(w => w.length > 2 && !DULL.has(w)).sort((a, b) => b.length - a.length)[0];
-const CREDIT = {}, searches = {};
-
-// The same word always picks the same picture, so your friend sees what you saw.
-function search(word, log) {
-  return searches[word] = searches[word] || (async () => {
-    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 8000);
-    try {
-      const reply = await fetch("https://api.openverse.org/v1/images/?page_size=20&license=cc0,pdm,by&q=" + encodeURIComponent(word), { signal: stop.signal });
-      if (!reply.ok) throw new Error("Openverse said " + reply.status);
-      const list = (await reply.json()).results.filter(r => !r.mature && r.thumbnail);
-      if (!list.length) return null;
-      const first = [...word].reduce((n, c) => n + c.charCodeAt(0), 0) % list.length;
-      for (let k = 0; k < Math.min(3, list.length); k++) {
-        const r = list[(first + k) % list.length];
-        const im = await new Promise(done => {          // only drawn, never read back, so no permission needed
-          const i = new Image(), give = setTimeout(() => done(null), 6000);
-          i.onload = () => { clearTimeout(give); done(i); };
-          i.onerror = () => { clearTimeout(give); done(null); };
-          i.src = r.thumbnail;
-        });
-        if (im) {
-          log("picture for " + word + ": " + r.url);
-          return { im, credit: ((r.creator || "unknown").slice(0, 28) + " / " + r.license).toUpperCase() };
-        }
-      }
-      return null;
-    } catch (e) {
-      log("no picture for " + word + ": " + e.message);
-      delete searches[word];
-      return null;
-    } finally {
-      clearTimeout(timer);
-    }
-  })();
+// ---- pictures you added yourself ----
+let mine = [];
+function setPhotos(list) {
+  for (let n = 0; n < 4; n++) delete IMG["mine" + n];
+  mine = list.map((p, n) => {
+    const key = SHOTS[p.id] ? p.id : "mine" + n;       // one of the app's own, or one you added
+    IMG[key] = p.image;
+    if (!SHOTS[p.id]) SHOTS[key] = [.5, .4, .5, .4];
+    return key;
+  });
 }
-
-async function find(lines, log) {
-  const got = await Promise.all(lines.map(line => { const w = keyword(line); return w ? search(w, log) : null; }));
-  for (let n = 0; n < 4; n++) {
-    const key = "found" + n;
-    delete IMG[key]; delete CREDIT[key];
-    if (got[n]) { IMG[key] = got[n].im; CREDIT[key] = got[n].credit; SHOTS[key] = [.5, .45, .5, .5]; }
-  }
+// The second half of each line shows one of yours; spares go on the first halves.
+function mineFor(w) {
+  const half = words.filter(x => x.line === w.line).length / 2, lines = words[words.length - 1].line + 1;
+  if (w.index >= Math.floor(half)) return mine[w.line % mine.length];
+  return mine[w.line + lines];
 }
 
 // ---- the song being shown ----
@@ -417,7 +386,7 @@ function background(scene, t, a) {
 
 // Every word at once, in short rows justified to the same width.
 function finale(t, a) {
-  const pics = [...Object.keys(CREDIT), ...pictureNames(theme)].filter(k => SHOTS[k] && IMG[k]);
+  const pics = [...mine, ...pictureNames(theme)].filter(k => SHOTS[k] && IMG[k]);
   if (!pics.length) DRAWN[theme.spare](t);
   else if (theme.calm || pics.length < 3) shot(pics[0], t, a, true);
   else {                                          // a sliding wall of the song's pictures
@@ -477,9 +446,8 @@ function scenery(t) {
     g.rotate(Math.sin(t * 2.2) * (theme.wild ? .03 : .008)); g.scale(z, z); g.translate(Math.sin(t * 90) * j, Math.cos(t * 77) * j);
   }
   g.translate(-360, -360);
-  // The second half of each line shows the picture found for it.
-  const half = words.filter(x => x.line === w.line).length / 2, mine = "found" + w.line;
-  const current = IMG[mine] && w.index >= Math.floor(half) ? [mine] : theme.scenes[scene.number % theme.scenes.length], photoScene = !!(SHOTS[current[0]] && IMG[current[0]]);
+  const own = mine.length ? mineFor(w) : null;
+  const current = own ? [own] : theme.scenes[scene.number % theme.scenes.length], photoScene = !!(SHOTS[current[0]] && IMG[current[0]]);
   const extra = background(current, t, t - scene.since);
   g.restore();
   if (theme.tint) flat(theme.tint);
@@ -497,7 +465,6 @@ function scenery(t) {
       for (let i = 0; i < 9; i++) { const y = rnd(i + Math.floor(t * 30)) * 660; g.drawImage(copy, 0, y, 720, 46, (rnd(i * 3 + Math.floor(t * 30)) - .5) * 130, y, 720, 46); }
     }
   }
-  if (CREDIT[current[0]]) { g.font = "20px system-ui"; g.textAlign = "left"; g.fillStyle = "#ffffffaa"; g.fillText(CREDIT[current[0]], 18, 700); }
   lineStarts.forEach((start, i) => wipe((t - start + .22) / .45, theme.wipes[i % theme.wipes.length]));
 }
 
@@ -507,5 +474,5 @@ function draw(t) {
   text("ditto dev", 610, 682, "poppins", 40, "#ffffffcc");
 }
 
-return { load, prepare, draw, find };
+return { load, prepare, draw, setPhotos };
 })();

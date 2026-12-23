@@ -6,6 +6,9 @@ GET  /pic?n=<name>               a picture for the video, from the bucket's pics
 GET  /voice?ph=<pronunciation>   the spoken syllable (used by older copies of the page)
 POST /song   ["tune", [lines]]  saves a song, returns its short id
 GET  /song?id=<id>              returns a saved song
+POST /photo  <a small JPEG>        saves an uploaded picture, returns its id
+GET  /photo?id=<id>               returns it
+GET  /library                     ids of everything uploaded, newest first
 GET  /s/<id>                    the link you send: previews show the lyrics, people go on to the app
 """
 import base64, hashlib, html, json, os, re, threading
@@ -111,12 +114,28 @@ def pic(name):
     return storage(f"/storage/v1/b/{BUCKET}/o/pics%2F{name}?alt=media")
 
 
+def save_photo(data):
+    if not data.startswith(b"\xff\xd8\xff"):
+        raise ValueError("not a JPEG")
+    key = base64.urlsafe_b64encode(hashlib.sha256(data).digest()[:12]).decode()
+    try:
+        storage(f"/upload/storage/v1/b/{BUCKET}/o?uploadType=media&ifGenerationMatch=0&name=u-{key}", data)
+    except HTTPError as e:
+        if e.code != 412:                    # 412: already saved
+            raise
+    return key
+
+
 def save_song(raw):
-    tune, lines = json.loads(raw)
+    tune, lines, *rest = json.loads(raw)
+    photos = rest[0] if rest else []
+    if not (len(rest) <= 1 and isinstance(photos, list) and len(photos) <= 4
+            and all(isinstance(p, str) and re.fullmatch(r"[A-Za-z0-9_-]{16}|[a-z]{1,15}", p) for p in photos)):
+        raise ValueError("not a song")
     if not (isinstance(tune, str) and len(tune) <= 60 and isinstance(lines, list) and len(lines) <= 4
             and all(isinstance(line, str) and len(line) <= 300 for line in lines)):
         raise ValueError("not a song")
-    body = json.dumps([tune, lines]).encode()
+    body = json.dumps([tune, lines, photos] if photos else [tune, lines]).encode()
     # The id comes from the words, so sharing the same song twice gives the same link.
     key = base64.urlsafe_b64encode(hashlib.sha256(body).digest()[:6]).decode()
     try:
@@ -169,7 +188,7 @@ class Handler(BaseHTTPRequestHandler):
         if short:
             return self.link(short[1])
         if url.path == "/":
-            return self.reply(200, b"ditto voice is up (short previews)")
+            return self.reply(200, b"ditto voice is up (library)")
         if url.path == "/pic":
             name = parse_qs(url.query).get("n", [""])[0]
             found = re.fullmatch(r"[a-z0-9]{1,20}\.(jpg|png)", name)
@@ -179,6 +198,24 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, pic(name), "image/png" if found[1] == "png" else "image/jpeg")
             except Exception as e:
                 print("picture failed:", name, e, flush=True)
+                return self.reply(404 if getattr(e, "code", 0) == 404 else 500, b"no picture")
+        if url.path == "/library":
+            try:
+                found = json.loads(storage(f"/storage/v1/b/{BUCKET}/o?prefix=u-&maxResults=1000&fields=items(name,timeCreated)"))
+                items = sorted(found.get("items", []), key=lambda i: i.get("timeCreated", ""), reverse=True)
+                ids = [i["name"][2:] for i in items if len(i["name"]) == 18]      # song ids are shorter
+                return self.reply(200, json.dumps(ids[:200]).encode(), "application/json")
+            except Exception as e:
+                print("library failed:", e, flush=True)
+                return self.reply(500, b"could not list those")
+        if url.path == "/photo":
+            key = parse_qs(url.query).get("id", [""])[0]
+            if not re.fullmatch(r"[A-Za-z0-9_-]{16}", key):
+                return self.reply(400, b"bad request")
+            try:
+                return self.reply(200, storage(f"/storage/v1/b/{BUCKET}/o/u-{key}?alt=media"), "image/jpeg")
+            except Exception as e:
+                print("photo failed:", key, e, flush=True)
                 return self.reply(404 if getattr(e, "code", 0) == 404 else 500, b"no picture")
         if url.path == "/song":
             key = parse_qs(url.query).get("id", [""])[0]
@@ -222,6 +259,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         length = int(self.headers.get("Content-Length") or 0)
+        if self.path == "/photo":
+            if self.headers.get("Origin") != SITE or not 0 < length <= 600_000:
+                return self.reply(400, b"bad request")
+            try:
+                return self.reply(200, save_photo(self.rfile.read(length)).encode())
+            except ValueError:
+                return self.reply(400, b"bad request")
+            except Exception as e:
+                print("photo save failed:", e, flush=True)
+                return self.reply(500, b"could not save that")
         if self.path != "/song" or not 0 < length <= 4000:
             return self.reply(400, b"bad request")
         try:
