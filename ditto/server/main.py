@@ -8,6 +8,7 @@ POST /song   ["tune", [lines]]  saves a song, returns its short id
 GET  /song?id=<id>              returns a saved song
 POST /photo  <a small JPEG>        saves an uploaded picture, returns its id
 GET  /photo?id=<id>               returns it
+GET  /giphy?q=<words>             ids of matching GIFs (needs GIPHY_KEY)
 GET  /library                     ids of everything uploaded, newest first
 GET  /s/<id>                    the link you send: previews show the lyrics, people go on to the app
 """
@@ -15,7 +16,7 @@ import base64, hashlib, html, json, os, re, threading
 from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 from urllib.request import Request, urlopen
 
 import numpy as np
@@ -130,7 +131,7 @@ def save_song(raw):
     tune, lines, *rest = json.loads(raw)
     photos = rest[0] if rest else []
     if not (len(rest) <= 1 and isinstance(photos, list) and len(photos) <= 4
-            and all(isinstance(p, str) and re.fullmatch(r"[A-Za-z0-9_-]{16}|[a-z]{1,15}", p) for p in photos)):
+            and all(isinstance(p, str) and re.fullmatch(r"[A-Za-z0-9_-]{16}|[a-z]{1,15}|g-[A-Za-z0-9]{1,40}", p) for p in photos)):
         raise ValueError("not a song")
     if not (isinstance(tune, str) and len(tune) <= 60 and isinstance(lines, list) and len(lines) <= 4
             and all(isinstance(line, str) and len(line) <= 300 for line in lines)):
@@ -157,6 +158,14 @@ def preview(raw):
     title = html.escape(words or "ditto")
     return (f'<!DOCTYPE html><meta charset="utf-8"><title>{title}</title>'
             f'<meta property="og:title" content="{title}"><meta property="og:site_name" content="ditto">').encode()
+
+
+# The Giphy key lives only here, in the server's settings, never in the public page.
+@lru_cache(maxsize=200)                      # the free key allows 100 searches an hour
+def giphy(words):
+    query = urlencode({"api_key": os.environ["GIPHY_KEY"], "q": words, "limit": 30, "rating": "pg-13"})
+    with urlopen("https://api.giphy.com/v1/gifs/search?" + query, timeout=15) as r:
+        return json.dumps([gif["id"] for gif in json.load(r)["data"]]).encode()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -188,7 +197,7 @@ class Handler(BaseHTTPRequestHandler):
         if short:
             return self.link(short[1])
         if url.path == "/":
-            return self.reply(200, b"ditto voice is up (library)")
+            return self.reply(200, b"ditto voice is up (giphy)")
         if url.path == "/pic":
             name = parse_qs(url.query).get("n", [""])[0]
             found = re.fullmatch(r"[a-z0-9]{1,20}\.(jpg|png)", name)
@@ -199,6 +208,17 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 print("picture failed:", name, e, flush=True)
                 return self.reply(404 if getattr(e, "code", 0) == 404 else 500, b"no picture")
+        if url.path == "/giphy":
+            words = parse_qs(url.query).get("q", [""])[0].strip().lower()
+            if not 0 < len(words) <= 50:
+                return self.reply(400, b"bad request")
+            if not os.environ.get("GIPHY_KEY"):
+                return self.reply(503, b"no Giphy key yet")
+            try:
+                return self.reply(200, giphy(words), "application/json")
+            except Exception as e:
+                print("giphy failed:", getattr(e, "code", type(e).__name__), flush=True)    # not e: it can hold the key
+                return self.reply(502, b"Giphy did not answer")
         if url.path == "/library":
             try:
                 found = json.loads(storage(f"/storage/v1/b/{BUCKET}/o?prefix=u-&maxResults=1000&fields=items(name,timeCreated)"))

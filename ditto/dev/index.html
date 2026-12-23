@@ -27,6 +27,9 @@ button:disabled{opacity:.4}
 #libraryTop{display:flex;gap:8px}
 #upload{flex:1}
 #done{flex:none;min-width:30%;background:transparent;border:2px solid #ff4f87;color:#ff9dbb}
+#find{display:flex;gap:8px;align-items:center}
+#query{flex:1}
+#credit{font-size:11px;font-weight:700;color:#8b80b3;white-space:nowrap}
 #grid{flex:1;overflow:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;align-content:start}
 #grid button{aspect-ratio:1;padding:0;border-radius:8px;background-size:cover;background-position:center;border:3px solid transparent;font-size:28px;text-shadow:0 0 6px #000}
 #grid button.on{border-color:#ff4f87}
@@ -56,12 +59,12 @@ button:disabled{opacity:.4}
 <input class="line" placeholder="Line 4 (optional)" autocapitalize="off">
 <div id="photos"><div id="thumbs"></div><button id="add">Add photos</button></div>
 <input id="files" type="file" accept="image/*" multiple hidden>
-<div id="library" hidden><div id="libraryTop"><button id="upload">Upload from camera roll</button><button id="done">Done</button></div><div id="grid"></div></div>
+<div id="library" hidden><div id="libraryTop"><button id="upload">Upload from camera roll</button><button id="done">Done</button></div><form id="find"><input id="query" type="search" placeholder="Search GIFs" enterkeyhint="search" autocapitalize="off"><span id="credit">Powered by GIPHY</span></form><div id="grid"></div></div>
 <div id="actions"><button id="main">Generate</button><button id="share" hidden>Share</button></div>
 <button id="own">Make your own</button>
 <div id="toast" role="status" hidden></div>
 
-<script src="video.js?v=3"></script>
+<script src="video.js?v=5"></script>
 <script type="module">
 const $ = id => document.getElementById(id);
 
@@ -459,7 +462,27 @@ async function shrink(file) {
 const STOCK = ["horse", "action", "duck", "bar", "bear", "carrot", "creature", "drive", "heli", "july", "lawn", "pool", "poster", "prunes", "weather"];
 let shelf = [];                                    // uploaded ids, newest first
 const sheet = id => id === "horse" || id === "action";     // these two are 6-by-5 sheets of moving frames
-const address = id => STOCK.includes(id) ? "../pics/" + id + ".jpg" : SERVER + "/photo?id=" + encodeURIComponent(id);
+const isGif = id => !!id && id.startsWith("g-");
+const giphyFile = (id, file) => "https://i.giphy.com/media/" + encodeURIComponent(id.slice(2)) + "/" + file;
+const address = id => isGif(id) ? giphyFile(id, "giphy_s.gif")
+  : STOCK.includes(id) ? "../pics/" + id + ".jpg" : SERVER + "/photo?id=" + encodeURIComponent(id);
+let results = null;                                // GIFs from the last search, or null to show the library
+
+// A GIF moves only as a little silent video. Its still picture stands in until that is ready.
+function gifVideo(id, still) {
+  const v = document.createElement("video");
+  v.muted = v.loop = v.playsInline = v.autoplay = true;
+  v.style.cssText = "position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:0;bottom:0";
+  v.src = giphyFile(id, "giphy.mp4");
+  v.still = still;
+  document.body.append(v);
+  v.play().catch(() => {});
+  return v;
+}
+async function pick(id) {
+  const image = await loadImage(address(id));
+  return { id, src: address(id), image, video: isGif(id) ? gifVideo(id, image) : null, n: ++photoCount };
+}
 const chosen = id => photos.find(p => p.id === id);
 
 function tile(id, src, mark) {
@@ -479,7 +502,7 @@ function showPhotos() {
   }));
   if ($("library").hidden) return;
   // uploads that have not reached the server yet still show, so they can be unpicked
-  const ids = [...new Set([...photos.filter(p => !p.id).map(p => p), ...shelf, ...STOCK])];
+  const ids = results || [...new Set([...photos.filter(p => !p.id || isGif(p.id)), ...shelf, ...STOCK].map(x => typeof x === "object" && x.id ? x.id : x))];
   $("grid").replaceChildren(...ids.map(entry => {
     const local = typeof entry === "object" ? entry : chosen(entry);
     const id = typeof entry === "object" ? undefined : entry;
@@ -489,7 +512,7 @@ function showPhotos() {
       if (making) return;
       if (local) photos = photos.filter(x => x !== local);
       else if (photos.length < 4) {
-        try { photos.push({ id, src: address(id), image: await loadImage(address(id)), n: ++photoCount }); }
+        try { photos.push(await pick(id)); }
         catch (e) { note("could not add that picture: " + e.message); }
       }
       change();
@@ -510,6 +533,22 @@ $("add").onclick = async () => {
   catch (e) { note("could not list the library: " + e.message); }
 };
 $("done").onclick = () => $("library").hidden = true;
+$("find").onsubmit = async e => {
+  e.preventDefault();
+  $("query").blur();
+  const words = $("query").value.trim();
+  $("query").placeholder = "Search GIFs";
+  try {
+    results = words ? JSON.parse(await server("/giphy?q=" + encodeURIComponent(words))).map(id => "g-" + id) : null;
+  } catch (error) {
+    note("GIF search failed: " + error.message);
+    results = null;
+    $("query").value = "";
+    $("query").placeholder = error.message.includes("503") ? "Giphy isn't set up yet" : "Search failed, try again";
+  }
+  showPhotos();
+};
+$("query").oninput = () => { if (!$("query").value) { results = null; showPhotos(); } };
 $("upload").onclick = () => $("files").click();
 $("files").onchange = async () => {
   const files = [...$("files").files];
@@ -782,7 +821,7 @@ async function start() {
   if (known) $("tune").value = shared[0];
   for (const id of (known && shared[2]) || []) {          // pictures sent with the song
     try {
-      photos.push({ id, src: address(id), image: await loadImage(address(id)), n: ++photoCount });
+      photos.push(await pick(id));
     } catch (e) { note("a photo did not load: " + e.message); }
   }
   showPhotos();

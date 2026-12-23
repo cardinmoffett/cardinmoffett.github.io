@@ -24,7 +24,12 @@ function picture(server, key) {
 }
 // The part of a picture to use: all of it, or one frame of a 6-by-5 sheet of moving pictures.
 function frameOf(key, t) {
-  const im = IMG[key];
+  let im = IMG[key];
+  if (im.tagName === "VIDEO") {                       // a GIF
+    if (im.paused) im.play().catch(() => {});
+    if (im.readyState >= 2) return { im, x: 0, y: 0, w: im.videoWidth, h: im.videoHeight };
+    im = im.still;
+  }
   if (key !== "horse" && key !== "action") return { im, x: 0, y: 0, w: im.width, h: im.height };
   const n = Math.floor(t * 10) % 30, w = im.width / 6, h = im.height / 5;
   return { im, x: (n % 6) * w, y: Math.floor(n / 6) * h, w, h };
@@ -334,7 +339,7 @@ function setPhotos(list) {
   for (let n = 0; n < 4; n++) delete IMG["mine" + n];
   mine = list.map((p, n) => {
     const key = SHOTS[p.id] ? p.id : "mine" + n;       // one of the app's own, or one you added
-    IMG[key] = p.image;
+    IMG[key] = p.video || p.image;
     if (!SHOTS[p.id]) SHOTS[key] = [.5, .4, .5, .4];
     return key;
   });
