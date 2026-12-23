@@ -46,7 +46,7 @@ button:disabled{opacity:.4}
 <button id="own">Make your own</button>
 <div id="toast" role="status" hidden></div>
 
-<script src="video.js?v=2"></script>
+<script src="video.js?v=3"></script>
 <script type="module">
 const $ = id => document.getElementById(id);
 
@@ -134,7 +134,38 @@ const TUNES = {
             ["65 62:.5 65:.5 67 65 62:.5 62:.5 64 67:2", [50,50,43,43]],
             ["69:.5 69:.5 69 69 72 67:.5 67:.5 67 67 64", [53,53,48,48]],
             ["67 67:.5 69:.5 71 74 72:4", [43,43,48,48]]],
-    words: ["Crazy Bob has got a deal for you", "no down payment on a wagon too", "come on down today we're open all night", "down at Bob's on Route Nine"] }
+    words: ["Crazy Bob has got a deal for you", "no down payment on a wagon too", "come on down today we're open all night", "down at Bob's on Route Nine"] },
+  // Originals, one per style. "m" marks a minor chord; "band" picks the backing.
+  "Country: My Old Truck": { voice: "am_michael", band: "country", bpm: 104, every: 4,
+    lines: [["55 60 60 62 64 62 60:2", [48,53]], ["55 60 60 62 64 64 62:2", [48,43]],
+            ["65 65 69 69 67 65 64:2", [53,48]], ["62 62 67 65 64 62 60:2", [43,48]]],
+    words: ["my old truck broke down on me", "and my dog ran off with Lee", "now i'm sitting on the porch", "with a pickle and a fork"] },
+  "R&B: Half a Burrito": { voice: "af_heart", band: "rnb", bpm: 76, every: 4,
+    lines: [["69:1.5 67:.5 64 67 69 67 64:2", [53,"52m"]], ["65:.5 65:.5 69:1.5 67:.5 65 64 62 64:2", ["50m",48]],
+            ["72:2 69 67 65:.5 64:.5 65 67:2", [53,"52m"]], ["69 67 65 64 62:.5 64:.5 62 60:2", ["50m",48]]],
+    words: ["baby you know i need you", "like a waffle needs the syrup", "ooh girl come back to my couch", "i saved you half a burrito"] },
+  "Hip Hop: Rotisserie": { voice: "am_puck", band: "hiphop", bpm: 90, every: 4,
+    lines: [["57:.5 57:.5 57 57:.5 57:.5 57:.5 60 57:.5 57:.5 57:.5 55:2", ["45m","45m"]],
+            ["57:.5 57:.5 57 57:.5 57:.5 57:.5 60 57:.5 57:.5 57:.5 55:2", [41,43]],
+            ["57:.5 57:.5 60:.5 57:.5 57 57:.5 57:.5 57:.5 60 57:.5 57:.5 55:1.5", ["45m","45m"]],
+            ["57:.5 57:.5 57 57 60 57:.5 57:.5 57 55:2", [41,"45m"]]],
+    words: ["yo i roll up to the party in my socks", "got a rotisserie chicken in a box", "everybody staring cause they know i'm the boss", "who put all this gravy on my crocs"] },
+  "Pop: Dancing in My Car": { voice: "af_sky", band: "pop", bpm: 120, every: 4,
+    lines: [["67 67 69 67:.5 72:1.5 71:.5 69:.5 67 67", [48,43]], ["69 69 72 69:.5 72:1.5 71:.5 69:.5 67 65", ["45m",53]],
+            ["72:.5 76 72:.5 76 74:.5 72:.5 72:.5 71 69:.5 67:2", [48,43]], ["69:.5 72 69:.5 72 71:.5 69:.5 69:.5 67 65:.5 64:2", ["45m",53]]],
+    words: ["oh oh oh i'm dancing in my car", "windows down i'm singing like a star", "tonight tonight we're never going home", "except at ten because i'm kind of tired"] },
+  "Rock: Wear the Coat": { voice: "af_bella", band: "rock", bpm: 140, every: 4,
+    lines: [["64 64 67 64:.5 67:.5 69 71:.5 69:.5 67:2", [40,45]], ["64 64 67 64:.5 67:.5 69 71:.5 69:.5 67:2", [40,45]],
+            ["71 71 74 71:.5 71:.5 74 76:.5 74:.5 71:2", [43,45]], ["71 71 71 69:.5 67:.5 69 67:.5 64:.5 64:2", [40,40]]],
+    words: ["turn it up until the windows break", "rock all night and then we eat some cake", "my mom says i have to wear a coat", "no no no i will not wear the coat"] },
+  "Metal: Toaster of Doom": { voice: "am_onyx", band: "metal", bpm: 150, every: 4,
+    lines: [["64 67 64 67 65 64 64:2", [40,41]], ["64 67 64 67 65 64 64:2", [40,43]],
+            ["69 69 71 72 71 69 71:2", [45,43]], ["65 65 67 65 64 64 64:2", [41,40]]],
+    words: ["behold the toaster of doom", "it burns the bread of the world", "crumbs fall like rain from the sky", "and butter cannot save you"] },
+  "Yodel: Goat Shoe": { voice: "bf_emma", band: "yodel", bpm: 128, every: 4,
+    lines: [["67 72:.5 76 67 79 72:.5 76 67 72", [48,48]], ["67 72 76 72 79 76 74 72", [43,48]],
+            ["67:.5 79:.5 67:.5 79:.5 69:.5 77:.5 69:.5 77:.5 71:.5 74:.5 72:3", [53,48]], ["67 76 72 79 76 74 67 72", [43,48]]],
+    words: ["yo duh lay hee hoo duh lay hee hoo", "my goat has got a brand new shoe", "lay ee lay ee lay ee lay ee lay ee hoo", "he yodels better than i do"] }
 };
 
 const parse = notes => notes.split(" ").map(n => n.split(":")).map(([m, b]) => [+m, +(b || 1)]);
@@ -299,12 +330,74 @@ function backing(mix, tune, beat, intro, beats) {
     });
   };
 
+  // a fuzzed power chord, for the loud songs
+  const fuzz = (at, length, root, volume, fall) => add(at, length, volume, t =>
+    Math.tanh(4 * [root + 12, root + 19, root + 24].reduce((v, m) => v + Math.sin(2 * Math.PI * hz(m) * t) + 0.4 * Math.sin(4 * Math.PI * hz(m) * t), 0)) * Math.exp(-fall * t));
+  const keys = (at, length, chord, volume, fall) => chord.forEach(m => add(at, length, volume,
+    t => (Math.sin(2 * Math.PI * hz(m) * t) + 0.25 * Math.sin(4 * Math.PI * hz(m) * t)) * Math.exp(-fall * t)));
+  const bass = (at, length, m, volume, fall) => add(at, length, volume, t => tri(hz(m))(t) * Math.exp(-fall * t));
+  const hat = (at, volume) => noise(at, 0.04, volume, 90), snare = at => noise(at, 0.16, 0.09, 28);
+
+  const bands = {
+    country(at, n, root, chord) {                      // boom-chick
+      if (n % 2 === 0) { kick(at); bass(at, beat * 0.6, n === 2 ? root + 7 : root, 0.18, 3); }
+      else noise(at, 0.07, 0.05, 60);
+      chord.forEach((m, i) => bass(at + beat / 2 + i * 0.015, beat * 0.4, m + 12, 0.035, 8));
+      hat(at, 0.015); hat(at + beat / 2, 0.02);
+    },
+    rnb(at, n, root, chord) {                          // slow and smooth
+      if (n === 0) { kick(at); keys(at, beat * 4, [...chord, root + (chord[1] - root === 15 ? 22 : 23)], 0.028, 0.5); bass(at, beat * 1.4, root, 0.17, 1); }
+      if (n === 2) { kick(at + beat / 2); bass(at + beat / 2, beat, root + 7, 0.13, 1.5); }
+      if (n % 2 === 1) noise(at, 0.1, 0.06, 40);
+      for (let k = 0; k < 3; k++) hat(at + k * beat / 3, 0.012);
+    },
+    hiphop(at, n, root, chord) {                       // deep bass, claps, busy hats
+      const sub = (when, len) => add(when, len, 0.28, t => Math.sin(2 * Math.PI * hz(root - 12 + (root < 43 ? 12 : 0)) * t) * Math.exp(-2 * t));
+      if (n === 0) { kick(at); sub(at, beat * 1.3); }
+      if (n === 1) kick(at + beat * 0.75);
+      if (n === 2) { kick(at + beat / 2); sub(at + beat / 2, beat * 1.2); }
+      if (n % 2 === 1) { snare(at); snare(at + 0.012); }
+      for (let k = 0; k < 4; k++) hat(at + k * beat / 4, k % 2 ? 0.01 : 0.022);
+      if (n === 0) keys(at, beat * 2, chord.map(m => m + 12), 0.018, 2);
+    },
+    pop(at, n, root, chord) {                          // four on the floor
+      kick(at);
+      if (n % 2 === 1) snare(at);
+      hat(at + beat / 2, 0.035);
+      keys(at + beat / 2, beat * 0.4, chord.map(m => m + 12), 0.035, 6);
+      bass(at, beat * 0.4, root, 0.13, 3); bass(at + beat / 2, beat * 0.4, root + 12, 0.1, 4);
+      for (let k = 0; k < 4; k++) keys(at + k * beat / 4, beat / 4, [chord[k % 3] + 24], 0.012, 8);
+    },
+    rock(at, n, root) {
+      if (n % 2 === 0) kick(at); else snare(at);
+      if (n === 2) kick(at + beat / 2);
+      for (let k = 0; k < 2; k++) {
+        hat(at + k * beat / 2, 0.03);
+        bass(at + k * beat / 2, beat * 0.45, root, 0.14, 2);
+        fuzz(at + k * beat / 2, beat * 0.48, root, 0.045, 2);
+      }
+    },
+    metal(at, n, root) {                               // double kick and chugging
+      for (let k = 0; k < 4; k++) kick(at + k * beat / 4);
+      if (n % 2 === 1) snare(at);
+      if (n === 0) noise(at, 1.2, 0.05, 3);            // crash
+      for (let k = 0; k < 2; k++) { fuzz(at + k * beat / 2, beat * 0.3, root, 0.065, 5); bass(at + k * beat / 2, beat * 0.3, root, 0.13, 4); }
+    },
+    yodel(at, n, root, chord) {                        // oom-pah
+      if (n % 2 === 0) bass(at, beat * 0.7, n === 2 ? root - 5 : root, 0.2, 3);
+      else chord.forEach(m => bass(at, beat * 0.35, m + 12, 0.055, 6));
+      if (n % 2 === 1) noise(at, 0.05, 0.03, 70);
+    }
+  };
+
   const off = beat * (tune.triple ? 2 / 3 : 0.5);      // where the "and" of each beat falls
   for (let b = 0; b < beats; b++) {
     const at = b * beat, rel = b - intro - (tune.lead || 0);
     const inBar = ((rel % bar) + bar) % bar;
-    const root = tune.bass[Math.min(tune.bass.length - 1, Math.max(0, Math.floor(rel / tune.every)))];
-    const chord = [root + 12, root + 16, root + 19];
+    const symbol = String(tune.bass[Math.min(tune.bass.length - 1, Math.max(0, Math.floor(rel / tune.every)))]);
+    const root = parseInt(symbol);
+    const chord = [root + 12, root + (symbol.endsWith("m") ? 15 : 16), root + 19];
+    if (tune.band) { bands[tune.band](at, inBar, root, chord); continue; }
 
     if (inBar === 0 || inBar === 2 && bar === 4) kick(at);
     if (bar === 4 ? inBar % 2 === 1 : inBar > 0) noise(at, 0.14, 0.07, 30);   // snare

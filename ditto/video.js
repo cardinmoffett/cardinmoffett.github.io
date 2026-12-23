@@ -309,7 +309,14 @@ const THEMES = {
   "Ode to Joy": { calm: true, per: "line", scenes: [["poster"], ["bear"], ["gold"]], styles: ["gilt", "echo"], wipes: ["#140b00"], spare: "gold", tint: "#a0660022" },
   "Row Your Boat": { per: "line", scenes: [["drive"], ["carrot"]], styles: ["trail"], wipes: ["bars"], spare: "road" },
   "Jingle: Moon Puffs cereal": { per: "half", scenes: [["breakfast", pruneRain], ["prunes"], ["pastel", pruneRain]], styles: ["pop", "explode"], wipes: ["#ffe3ef"], spare: "pastel" },
-  "Jingle: Turbo Frog toy": { per: "half", shake: 14, scenes: [["action"], ["creature"], ["boom", hop], ["danger", parade], ["red", hop]], styles: ["glitch", "huge"], wipes: ["#fff1c9", "bars"], spare: "red" }
+  "Jingle: Turbo Frog toy": { per: "half", shake: 14, scenes: [["action"], ["creature"], ["boom", hop], ["danger", parade], ["red", hop]], styles: ["glitch", "huge"], wipes: ["#fff1c9", "bars"], spare: "red" },
+  "Country: My Old Truck": { per: "line", scenes: [["drive"], ["lawn"], ["july"]], styles: ["brush"], wipes: ["#5a2c08"], spare: "road", tint: "#ff8a0018" },
+  "R&B: Half a Burrito": { calm: true, per: "line", scenes: [["bar"], ["pool"], ["hearts"]], styles: ["float", "echo"], wipes: ["#2a0033"], spare: "hearts", tint: "#b0009028" },
+  "Hip Hop: Rotisserie": { per: "half", shake: 6, scenes: [["bar"], ["duck"], ["grid"], ["weather"]], styles: ["huge", "pop"], wipes: ["bars"], spare: "grid" },
+  "Pop: Dancing in My Car": { per: "half", scenes: [["drive"], ["disco", hop], ["carrot"], ["hearts"]], styles: ["pop", "ring", "coin"], wipes: ["rings", "#ffd1ea"], spare: "disco" },
+  "Rock: Wear the Coat": { per: "half", shake: 8, scenes: [["action"], ["drive"], ["tunnel", hop], ["heli"]], styles: ["explode", "rain", "huge"], wipes: ["bars", "#111"], spare: "tunnel" },
+  "Metal: Toaster of Doom": { per: "half", shake: 14, scenes: [["toasters"], ["creature"], ["boom", hop], ["eyes"], ["action"]], styles: ["glitch", "vortex", "huge"], wipes: ["#000", "#b00000"], spare: "red", tint: "#40000030" },
+  "Yodel: Goat Shoe": { per: "line", scenes: [["horse"], ["sunny"], ["heli"], ["carrot"]], styles: ["trail", "pop"], wipes: ["#cfefff"], spare: "sunny" }
 };
 const pictureNames = theme => {
   const names = new Set();
