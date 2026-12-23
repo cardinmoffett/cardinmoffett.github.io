@@ -339,7 +339,7 @@ function setPhotos(list) {
   for (let n = 0; n < 4; n++) delete IMG["mine" + n];
   mine = list.map((p, n) => {
     const key = SHOTS[p.id] ? p.id : "mine" + n;       // one of the app's own, or one you added
-    IMG[key] = p.video || p.image;
+    IMG[key] = p.image;
     if (!SHOTS[p.id]) SHOTS[key] = [.5, .4, .5, .4];
     return key;
   });
@@ -348,6 +348,14 @@ function setPhotos(list) {
 function mineFor(w) {
   const half = words.filter(x => x.line === w.line).length / 2;
   return mine[(w.line * 2 + (w.index >= Math.floor(half) ? 1 : 0)) % mine.length];
+}
+
+// ---- surprise GIFs, one for each line ----
+let found = [];
+function setGifs(list) {
+  for (let n = 0; n < 4; n++) delete IMG["gif" + n];
+  found = [];
+  list.forEach((v, n) => { if (v) { const key = "gif" + n; IMG[key] = v; SHOTS[key] = [.5, .5, .5, .5]; found.push(key); } });
 }
 
 // ---- the song being shown ----
@@ -390,7 +398,7 @@ function background(scene, t, a) {
 
 // Every word at once, in short rows justified to the same width.
 function finale(t, a) {
-  const pics = (mine.length ? mine : pictureNames(theme)).filter(k => SHOTS[k] && IMG[k]);
+  const pics = (mine.length ? mine : [...found, ...pictureNames(theme)]).filter(k => SHOTS[k] && IMG[k]);
   if (!pics.length) DRAWN[theme.spare](t);
   else if (pics.length < (mine.length ? 2 : 3) || theme.calm && !mine.length) shot(pics[0], t, a, true);
   else {                                          // a sliding wall of the song's pictures
@@ -452,7 +460,9 @@ function scenery(t) {
   }
   g.translate(-360, -360);
   const own = mine.length ? mineFor(w) : null;
-  const current = own ? [own] : theme.scenes[scene.number % theme.scenes.length], photoScene = !!(SHOTS[current[0]] && IMG[current[0]]);
+  // Without your own photos, a surprise GIF takes the second half of each line.
+  const gif = "gif" + w.line, late = w.index >= Math.floor(words.filter(x => x.line === w.line).length / 2);
+  const current = own ? [own] : IMG[gif] && late ? [gif] : theme.scenes[scene.number % theme.scenes.length], photoScene = !!(SHOTS[current[0]] && IMG[current[0]]);
   const extra = background(current, t, t - scene.since);
   g.restore();
   if (theme.tint) flat(theme.tint);
@@ -470,6 +480,7 @@ function scenery(t) {
       for (let i = 0; i < 9; i++) { const y = rnd(i + Math.floor(t * 30)) * 660; g.drawImage(copy, 0, y, 720, 46, (rnd(i * 3 + Math.floor(t * 30)) - .5) * 130, y, 720, 46); }
     }
   }
+  if (current[0].startsWith("gif")) { g.font = "bold 20px system-ui"; g.textAlign = "left"; g.fillStyle = "#ffffffaa"; g.fillText("POWERED BY GIPHY", 18, 700); }
   lineStarts.forEach((start, i) => wipe((t - start + .22) / .45, theme.wipes[i % theme.wipes.length]));
 }
 
@@ -479,5 +490,5 @@ function draw(t) {
   text("ditto dev", 610, 682, "poppins", 40, "#ffffffcc");
 }
 
-return { load, prepare, draw, setPhotos };
+return { load, prepare, draw, setPhotos, setGifs };
 })();

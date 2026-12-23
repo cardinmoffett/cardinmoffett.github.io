@@ -130,13 +130,17 @@ def save_photo(data):
 def save_song(raw):
     tune, lines, *rest = json.loads(raw)
     photos = rest[0] if rest else []
-    if not (len(rest) <= 1 and isinstance(photos, list) and len(photos) <= 4
-            and all(isinstance(p, str) and re.fullmatch(r"[A-Za-z0-9_-]{16}|[a-z]{1,15}|g-[A-Za-z0-9]{1,40}", p) for p in photos)):
+    gifs = rest[1] if len(rest) > 1 else []        # the GIF chosen for each line, so it stays put
+    if not (isinstance(gifs, list) and len(gifs) <= 4
+            and all(isinstance(g, str) and re.fullmatch(r"[A-Za-z0-9]{0,40}", g) for g in gifs)):
+        raise ValueError("not a song")
+    if not (len(rest) <= 2 and isinstance(photos, list) and len(photos) <= 4
+            and all(isinstance(p, str) and re.fullmatch(r"[A-Za-z0-9_-]{16}|[a-z]{1,15}", p) for p in photos)):
         raise ValueError("not a song")
     if not (isinstance(tune, str) and len(tune) <= 60 and isinstance(lines, list) and len(lines) <= 4
             and all(isinstance(line, str) and len(line) <= 300 for line in lines)):
         raise ValueError("not a song")
-    body = json.dumps([tune, lines, photos] if photos else [tune, lines]).encode()
+    body = json.dumps([tune, lines, photos, gifs] if gifs else [tune, lines, photos] if photos else [tune, lines]).encode()
     # The id comes from the words, so sharing the same song twice gives the same link.
     key = base64.urlsafe_b64encode(hashlib.sha256(body).digest()[:6]).decode()
     try:
