@@ -177,8 +177,13 @@ function restart(reason) {
 
 function startWorker() {
   note("starting voice worker");
-  worker = new Worker("worker.js?v=5");
+  worker = new Worker("worker.js?v=6");
   worker.onmessage = ({ data }) => {
+    if (data.log) {
+      note("  worker: " + data.log);
+      for (const id in waiting) watch(id, waiting[id]);      // still trying
+      return;
+    }
     if (data.progress !== undefined) {
       if (making) progress(data.progress / 100 * 0.6);
       for (const id in waiting) watch(id, waiting[id]);      // still downloading

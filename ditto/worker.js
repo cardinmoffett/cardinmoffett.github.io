@@ -87,10 +87,23 @@ const SERVER = "https://cardinmoffett-github-io-786820832148.europe-west1.run.ap
 let timing = "";
 const sounds = {}, notes = {};
 
+// Phones drop connections when you switch apps, so try again before giving up.
 async function get(path) {
-  const reply = await fetch(SERVER + path);
-  if (!reply.ok) throw new Error("the voice server answered " + reply.status);
-  return reply;
+  for (let attempt = 1; ; attempt++) {
+    const since = Date.now(), stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), 40000);
+    try {
+      const reply = await fetch(SERVER + path, { signal: stop.signal });
+      if (!reply.ok) throw new Error("the voice server answered " + reply.status);
+      const body = await reply.arrayBuffer();
+      if (Date.now() - since > 5000) postMessage({ log: "server was slow: " + (Date.now() - since) + " ms" });
+      return body;
+    } catch (e) {
+      postMessage({ log: "attempt " + attempt + " failed after " + (Date.now() - since) + " ms: " + e.message });
+      if (attempt === 4) throw new Error("couldn't reach the voice. Check your connection and tap Create again");
+      await new Promise(done => setTimeout(done, 2000 * attempt));
+    }
+  }
 }
 
 async function load() {                                // also wakes the server if it's asleep
@@ -99,7 +112,7 @@ async function load() {                                // also wakes the server 
 
 async function prepare(sound) {                        // each sound is voiced and measured once
   if (sounds[sound]) return false;
-  const audio = await (await get("/voice?ph=" + encodeURIComponent(sound))).arrayBuffer();
+  const audio = await get("/voice?ph=" + encodeURIComponent(sound));
   sounds[sound] = analyze(new Float32Array(audio), 24000);
   return true;
 }
