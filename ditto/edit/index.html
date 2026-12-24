@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ditto editor</title>
+<style>
+body{margin:0;padding:10px 10px 230px;background:#17122b;color:#fff;font:15px system-ui,sans-serif}
+select,button{font:inherit;color:#fff;background:#2c2350;border:0;border-radius:10px;padding:10px 12px}
+button{font-weight:700;touch-action:manipulation}
+button:disabled{opacity:.35}
+.bar{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
+#tune{flex:1;min-width:0}
+h3{margin:12px 0 4px;font-size:13px;color:#b9aee0;display:flex;gap:8px;align-items:center}
+h3 button{padding:4px 12px}
+h3 .warn{color:#ffb35c}
+.scroll{overflow-x:auto;background:#221a40;border-radius:10px}
+.strip{position:relative;height:150px}
+.grid{position:absolute;top:0;bottom:0;width:1px;background:#3b3166}
+.grid.strong{width:2px;background:#8c7bd6}
+.n{position:absolute;box-sizing:border-box;height:24px;padding:0;border-radius:5px;background:#ff4f87;border:2px solid #221a40}
+.n.rest{background:repeating-linear-gradient(45deg,#4a4270 0 4px,#2c2350 4px 8px)}
+.n.sel{background:#ffd23f}
+.n.on{background:#4fe3c1}
+.word{position:absolute;bottom:4px;font-size:12px;white-space:nowrap;overflow:hidden;text-align:center;pointer-events:none}
+#panel{position:fixed;left:0;right:0;bottom:0;background:#2a2050;padding:10px;box-shadow:0 -4px 14px #0008}
+#info{text-align:center;margin-bottom:8px;font-weight:700;min-height:20px}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.keys button{background:#453785;padding:12px 4px}
+#toast{position:fixed;left:50%;top:12px;transform:translateX(-50%);background:#fff;color:#17122b;padding:8px 14px;border-radius:999px;font-weight:700}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<script>if (window.ReadableStream && !ReadableStream.prototype[Symbol.asyncIterator]) ReadableStream.prototype[Symbol.asyncIterator] = async function* () {
+  const reader = this.getReader();
+  try { for (;;) { const { done, value } = await reader.read(); if (done) return; yield value; } }
+  finally { reader.releaseLock(); }
+};</script>
+<div class="bar"><select id="tune" aria-label="Song"></select></div>
+<div class="bar">
+  <button id="all">▶ Song</button><button id="stop">■</button><button id="undo">Undo</button><button id="reset">Reset song</button><button id="copy">Copy changes</button>
+</div>
+<div id="lines"></div>
+<div id="panel">
+  <div id="info">Tap a note</div>
+  <div class="keys">
+    <button data-do="prev">◀ Prev</button><button data-do="next">Next ▶</button><button data-do="up">▲ Higher</button><button data-do="down">▼ Lower</button>
+    <button data-do="shorter">− Shorter</button><button data-do="longer">+ Longer</button><button data-do="rest">Add rest</button><button data-do="add">Add note</button>
+    <button data-do="del">Delete</button><button data-do="from">▶ From here</button>
+  </div>
+</div>
+<div id="toast" hidden></div>
+<script type="module">
+const $ = id => document.getElementById(id);
+const PX = 80;                                       // width of one beat
+const LENGTHS = [.125, .25, .333, .5, .667, .75, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 7, 8];
+const NAMES = { .125: "32nd", .25: "16th", .333: "triplet", .5: "8th", .667: "long triplet", .75: "dotted 8th", 1: "quarter", 1.5: "dotted quarter", 2: "half", 3: "dotted half", 4: "whole" };
+const PITCH = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"];
+
+// The songs are read straight from ditto dev, so the editor always matches it.
+const source = await (await fetch("../dev/index.html", { cache: "no-store" })).text();
+const start = source.indexOf("const TUNES = {") + "const TUNES = ".length;
+const TUNES = Function("return " + source.slice(start, source.indexOf("\n};", start) + 2))();
+
+const store = {
+  get() { try { return JSON.parse(localStorage.dittoEdits || "{}"); } catch (e) { return {}; } },
+  set(v) { try { localStorage.dittoEdits = JSON.stringify(v); } catch (e) {} }
+};
+const read = text => text.split(" ").map(n => n.split(":")).map(([m, b]) => ({ m: m === "r" ? null : +m, b: +(b || 1) }));
+const write = list => list.map(n => (n.m === null ? "r" : n.m) + (n.b === 1 ? "" : ":" + n.b)).join(" ");
+const original = name => TUNES[name].lines.map(l => write(read(l[0])));
+
+let name, lines, sel = null, history = [], words = [[], [], [], []];
+
+function save() {
+  const all = store.get(), now = lines.map(write), base = original(name);
+  if (now.join("|") === base.join("|")) delete all[name];
+  else all[name] = { base, now };
+  store.set(all);
+}
+function open(next) {
+  name = next; sel = null; history = []; words = [[], [], [], []];
+  const kept = store.get()[name], base = original(name);
+  // edits made against an older version of the song are dropped
+  lines = (kept && kept.base.join("|") === base.join("|") ? kept.now : base).map(read);
+  draw();
+  syllables(name);
+}
+
+// Label notes with syllables, counted the same way ditto counts them.
+let speak;
+async function syllables(forName) {
+  const vowels = w => w.match(/[^aeiouy]*[aeiouy]+(?:[^aeiouy]+$)?/gi) || [w];
+  try { speak = speak || (await import("https://cdn.jsdelivr.net/npm/phonemizer@1.2.1/+esm")).phonemize; } catch (e) {}
+  const out = [];
+  for (const line of TUNES[forName].words) {
+    const list = [];
+    for (const word of line.split(/\s+/)) {
+      const clean = word.toLowerCase().replace(/[^a-z0-9' ]/g, "");
+      let count = vowels(clean).length;
+      if (speak && clean) {
+        const ipa = (await speak(clean, "en-us")).join(" ");
+        count = (ipa.match(/[aeiouæɑɒɔəɛɜɪʊʌɚɝɐᵻ][aeiouæɑɒɔəɛɜɪʊʌɚɝɐᵻː]*/g) || []).length || 1;
+      }
+      let parts = vowels(word);
+      if (parts.length !== count) parts = Array.from({ length: count }, (_, i) => word.slice(Math.round(i * word.length / count), Math.round((i + 1) * word.length / count)));
+      parts.forEach((p, i) => list.push(p + (i < count - 1 ? "-" : "")));
+    }
+    out.push(list);
+  }
+  if (forName === name) { words = out; draw(); }
+}
+
+const beatsIn = list => list.reduce((s, n) => s + n.b, 0);
+const round = x => Math.round(x * 1000) / 1000;
+
+function draw() {
+  const tune = TUNES[name], bar = tune.waltz ? 3 : 4, lead = tune.lead || 0;
+  const scrolls = [...document.querySelectorAll(".scroll")].map(s => s.scrollLeft);
+  let offset = 0;                                    // beats before this line, for the bar lines
+  $("lines").replaceChildren(...lines.flatMap((list, l) => {
+    const total = beatsIn(list), was = beatsIn(read(tune.lines[l][0]));
+    const sung = list.filter(n => n.m !== null).length, have = words[l].length;
+    const head = document.createElement("h3");
+    head.innerHTML = "<button>▶</button><span></span>";
+    head.firstChild.onclick = () => play(l, 0, false);
+    let warn = "";
+    if (Math.abs(total - was) > .01) warn += " · was " + round(was) + " beats, later downbeats move";
+    if (have && have !== sung) warn += " · " + have + " syllables, " + sung + " notes";
+    head.lastChild.textContent = "Line " + (l + 1) + " · " + round(total) + " beats";
+    const w = document.createElement("span"); w.className = "warn"; w.textContent = warn; head.append(w);
+    const scroll = document.createElement("div"), strip = document.createElement("div");
+    scroll.className = "scroll"; strip.className = "strip";
+    strip.style.width = (total * PX + 20) + "px";
+    for (let b = Math.ceil(offset - lead - .001); b + lead <= offset + total + .001; b++) {
+      const g = document.createElement("div");
+      g.className = "grid" + (((b % bar) + bar) % bar === 0 ? " strong" : "");
+      g.style.left = (8 + (b + lead - offset) * PX) + "px";
+      strip.append(g);
+    }
+    const pitches = list.filter(n => n.m !== null).map(n => n.m);
+    const low = Math.min(...pitches), high = Math.max(...pitches), step = Math.min(8, 96 / Math.max(1, high - low));
+    let x = 8, s = 0;
+    list.forEach((n, i) => {
+      const b = document.createElement("button");
+      b.className = "n" + (n.m === null ? " rest" : "") + (sel && sel.l === l && sel.i === i ? " sel" : "");
+      b.id = "n" + l + "_" + i;
+      b.style.cssText = "left:" + x + "px;width:" + n.b * PX + "px;top:" + (n.m === null ? 100 : 4 + (high - n.m) * step) + "px";
+      b.onclick = () => { sel = { l, i }; draw(); tone(n.m); };
+      strip.append(b);
+      if (n.m !== null) {
+        const t = document.createElement("div");
+        t.className = "word"; t.textContent = words[l][s++] || "·";
+        t.style.cssText = "left:" + x + "px;width:" + Math.max(n.b * PX, 22) + "px";
+        strip.append(t);
+      }
+      x += n.b * PX;
+    });
+    offset += total;
+    scroll.append(strip);
+    return [head, scroll];
+  }));
+  document.querySelectorAll(".scroll").forEach((s, i) => s.scrollLeft = scrolls[i] || 0);
+  const n = sel && lines[sel.l][sel.i];
+  $("info").textContent = !n ? "Tap a note" :
+    (n.m === null ? "Rest" : PITCH[n.m % 12] + (Math.floor(n.m / 12) - 1)) + " · " + (NAMES[n.b] || n.b + " beats") + " (" + n.b + ")";
+  document.querySelectorAll(".keys button").forEach(b => b.disabled = !n || (n.m === null && /up|down/.test(b.dataset.do)));
+  $("undo").disabled = !history.length;
+}
+
+function act(what) {
+  if (!sel) return;
+  const list = lines[sel.l], n = list[sel.i];
+  if (what === "from") return play(sel.l, sel.i, false);
+  if (what === "prev" || what === "next") {
+    let { l, i } = sel;
+    i += what === "next" ? 1 : -1;
+    if (i < 0 && l > 0) i = lines[--l].length - 1;
+    else if (i >= lines[l].length && l < 3) { l++; i = 0; }
+    if (lines[l][i]) sel = { l, i };
+    draw();
+    document.getElementById("n" + sel.l + "_" + sel.i).scrollIntoView({ block: "nearest", inline: "center" });
+    return tone(lines[sel.l][sel.i].m);
+  }
+  const before = JSON.stringify(lines);
+  if (what === "up") n.m = Math.min(96, n.m + 1);
+  if (what === "down") n.m = Math.max(36, n.m - 1);
+  if (what === "longer") n.b = LENGTHS.find(x => x > n.b + .002) || n.b;
+  if (what === "shorter") n.b = [...LENGTHS].reverse().find(x => x < n.b - .002) || n.b;
+  if (what === "rest") list.splice(sel.i, 0, { m: null, b: .5 });
+  if (what === "add") { list.splice(sel.i + 1, 0, { m: n.m === null ? 60 : n.m, b: n.b }); sel.i++; }
+  if (what === "del" && list.filter(x => x.m !== null && x !== n).length) { list.splice(sel.i, 1); sel.i = Math.min(sel.i, list.length - 1); }
+  if (JSON.stringify(lines) === before) return;
+  history.push(before);
+  save(); draw();
+  if (what === "up" || what === "down") tone(n.m);
+}
+document.querySelectorAll(".keys button").forEach(b => b.onclick = () => act(b.dataset.do));
+
+// Plain tones over a click: instant, and enough to hear whether the tune is right.
+let audio, playing = [], timer;
+function context() {
+  if (navigator.audioSession) navigator.audioSession.type = "playback";   // play with the ringer off
+  audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+  audio.resume();
+  return audio;
+}
+function beep(at, length, hz, volume, type) {
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.type = type; o.frequency.value = hz;
+  g.gain.setValueAtTime(0, at);
+  g.gain.linearRampToValueAtTime(volume, at + .01);
+  g.gain.setValueAtTime(volume, at + Math.max(.01, length - .03));
+  g.gain.linearRampToValueAtTime(0, at + length);
+  o.connect(g).connect(audio.destination);
+  o.start(at); o.stop(at + length);
+  playing.push(o);
+}
+const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+function tone(m) { if (m !== null) { context(); stop(); beep(audio.currentTime, .3, hz(m), .25, "triangle"); } }
+function stop() {
+  playing.forEach(o => { try { o.stop(); } catch (e) {} });
+  playing = [];
+  cancelAnimationFrame(timer);
+  document.querySelectorAll(".n.on").forEach(e => e.classList.remove("on"));
+}
+function play(fromLine, fromNote, whole) {
+  context(); stop();
+  const tune = TUNES[name], beat = 60 / tune.bpm, bar = tune.waltz ? 3 : 4, lead = tune.lead || 0;
+  const t0 = audio.currentTime + .15, cues = [];
+  const skipped = lines.slice(0, fromLine).reduce((s, l) => s + beatsIn(l), 0) + beatsIn(lines[fromLine].slice(0, fromNote));
+  let at = 0;
+  lines.forEach((list, l) => {
+    if (l < fromLine || (!whole && l > fromLine)) return;
+    list.forEach((n, i) => {
+      if (l === fromLine && i < fromNote) return;
+      if (n.m !== null) beep(t0 + at * beat, n.b * beat * .92, hz(n.m), .22, "triangle");
+      cues.push([at * beat, (at + n.b) * beat, "n" + l + "_" + i]);
+      at += n.b;
+    });
+  });
+  for (let b = Math.ceil(skipped - lead - .001); b + lead < skipped + at; b++)
+    beep(t0 + (b + lead - skipped) * beat, .03, ((b % bar) + bar) % bar === 0 ? 1600 : 1100, .09, "square");
+  let lit;
+  (function follow() {
+    const t = audio.currentTime - t0, cue = cues.find(c => t >= c[0] && t < c[1]), el = cue && document.getElementById(cue[2]);
+    if (el !== lit) {
+      if (lit) lit.classList.remove("on");
+      if (el) { el.classList.add("on"); el.parentNode.parentNode.scrollLeft = el.offsetLeft - 80; }
+      lit = el;
+    }
+    if (t < at * beat) timer = requestAnimationFrame(follow);
+  })();
+}
+
+function toast(text) { $("toast").textContent = text; $("toast").hidden = false; setTimeout(() => $("toast").hidden = true, 2000); }
+$("all").onclick = () => play(0, 0, true);
+$("stop").onclick = stop;
+$("undo").onclick = () => { if (history.length) { lines = JSON.parse(history.pop()); sel = null; save(); draw(); } };
+$("reset").onclick = () => { if (confirm("Throw away your changes to " + name + "?")) { lines = original(name).map(read); history = []; sel = null; save(); draw(); } };
+$("copy").onclick = async () => {
+  const changed = Object.fromEntries(Object.entries(store.get()).map(([k, v]) => [k, v.now]));
+  if (!Object.keys(changed).length) return toast("No changes yet");
+  const text = "ditto song edits " + JSON.stringify(changed);
+  try { await navigator.clipboard.writeText(text); toast("Copied. Paste it to Claude"); }
+  catch (e) { prompt("Copy this:", text); }
+};
+$("tune").replaceChildren(...Object.keys(TUNES).map(n => new Option(n)));
+$("tune").onchange = () => { stop(); open($("tune").value); };
+open($("tune").value);
+</script>
+</body>
+</html>

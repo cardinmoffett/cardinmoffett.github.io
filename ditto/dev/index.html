@@ -257,7 +257,17 @@ const TUNES = {
     words: ["yo duh lay hee hoo duh lay hee hoo", "my goat has got a brand new shoe", "lay ee lay ee lay ee lay ee lay ee hoo", "he yodels better than i do"] }
 };
 
-const parse = notes => notes.split(" ").map(n => n.split(":")).map(([m, b]) => [+m, +(b || 1)]);
+// "64:.5" is a note and its beats, "r:1" is a rest. A note carries any rest that comes before it.
+function parse(text) {
+  const out = [];
+  let gap = 0;
+  for (const [m, b] of text.split(" ").map(n => n.split(":"))) {
+    if (m === "r") gap += +(b || 1);
+    else { out.push([+m, +(b || 1), gap]); gap = 0; }
+  }
+  out.tail = gap;                                    // rest after the last note
+  return out;
+}
 const boxes = [...document.querySelectorAll(".line")];
 
 // Make a line's notes match its syllable count without changing how long the line lasts.
@@ -266,16 +276,17 @@ function fit(notes, count) {
   while (out.length < count) {                       // too many words: split the longest note
     let i = 0;
     out.forEach((n, k) => { if (n[1] > out[i][1] + 0.01) i = k; });
-    const [midi, beats] = out[i];
-    out.splice(i, 1, [midi, beats / 2], [midi, beats / 2]);
+    const [midi, beats, gap] = out[i];
+    out.splice(i, 1, [midi, beats / 2, gap], [midi, beats / 2, 0]);
   }
   while (out.length > count) {                       // too few: join the shortest neighbours
     let i = 0;
     for (let k = 1; k < out.length - 1; k++)
       if (out[k][1] + out[k + 1][1] < out[i][1] + out[i + 1][1] - 0.01) i = k;
     const last = i + 1 === out.length - 1;           // keep the line's final pitch
-    out.splice(i, 2, [out[last ? i + 1 : i][0], out[i][1] + out[i + 1][1]]);
+    out.splice(i, 2, [out[last ? i + 1 : i][0], out[i][1] + out[i + 1][1], out[i][2] + out[i + 1][2]]);
   }
+  out.tail = notes.tail;
   return out;
 }
 
@@ -726,7 +737,7 @@ async function make() {
     // With three lines the early-starting third phrase is skipped, so line 2 keeps its full length.
     if (tune.pickup && lines.length === 3) lines[1].notes[lines[1].notes.length - 1][1] += tune.pickup;
     const intro = (tune.lead || tune.waltz ? 5 : 4) + (1 - (tune.lead || 0) % 1) % 1;                 // beats before the singing starts
-    const length = lines.flatMap(l => l.notes).reduce((sum, n) => sum + n[1], 0);
+    const length = lines.reduce((sum, l) => sum + l.notes.reduce((s, n) => s + n[1] + n[2], l.notes.tail), 0);
     const total = (intro + length) * beat;
     const mix = new Float32Array(Math.ceil((total + 3) * 24000))   // room to show all the words at the end;
     const count = lines.reduce((sum, l) => sum + l.list.length, 0);
@@ -735,7 +746,8 @@ async function make() {
     for (let n = 0; n < lines.length; n++) {
       const { list, words, notes } = lines[n];
       for (let i = 0; i < list.length; i++) {
-        const [midi, beats] = notes[i], { sound, index } = list[i];
+        const [midi, beats, gap] = notes[i], { sound, index } = list[i];
+        at += gap * beat;
         progress(floor + (0.97 - floor) * done++ / count);
         // The men sing an octave lower, where their voices sound natural.
         const hz = 440 * Math.pow(2, (midi - 69) / 12) / (/^.m_/.test(tune.voice) ? 2 : 1);
@@ -745,6 +757,7 @@ async function make() {
         events.push({ t: at, line: n, shown: words.slice(0, index + 1), index, step: i });
         at += beats * beat;
       }
+      at += notes.tail * beat;
     }
     note("adding band");
     const bass = phrases.flatMap(p => p[1]);
