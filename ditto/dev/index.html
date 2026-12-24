@@ -139,7 +139,7 @@ const TUNES = {
             ["74:.667 72:.333 71:.667 69:.333 67:.667 64:.333 65:.667 66:.333 67:.667 65:.333 64:.667 62:.333 60:2", [53,48,43,48]]],
     words: ["pizza pasta la la la la la", "Olive Garden la la la la la", "la la la la la la la la la la la la la la la laaaaa", "pizza pasta Olive Garden la la la la la"] },
   // Stephen Foster, 1850.
-  "Camptown Races": { voice: "am_puck", band: "country", rich: true, level: 0.2, bpm: 104, every: 2, pickup: -0.5,   // "I'll" comes in just before line 4
+  "Camptown Races": { voice: "am_puck", band: "country", bpm: 104, every: 2, pickup: -0.5,   // "I'll" comes in just before line 4
     lines: [["67:.5 67:.5 64:.5 67:.5 69:.5 67:.5 64 64:.5 62:1.5 64:.5 62:1.5", [48,48,43,43]],
             ["67:.5 67:.5 64:.5 67:.5 69:.5 67:.5 64 62 64:.5 62:.5 60:2", [48,48,43,48]],
             ["60:.5 60:.5 64:.5 67:.5 72:2 69:.5 69:.5 72:.5 69:.5 67:1.5", [48,48,53,48]],
@@ -571,20 +571,24 @@ function backing(mix, tune, beat, intro, beats) {
       if (count >= 0 && count % 16 === 0) hit("crash", at, 0.32);
       if (count % 8 === 7) for (let k = 0; k < 4; k++) hit("tom", at + k * beat / 4, 0.2 + k * 0.08, 1.2 - k * 0.12);
     },
-    country(at, n, root, chord, count) {
-      if (n % 2 === 0) {                               // boom: kick and a low piano note
-        hit("kick", at, 0.6);
-        const note = n === 2 ? root + 7 : root;
-        piano(at, note, 0.5, beat * 0.9);
-        add(at, beat * 0.8, 0.22, t => tri(hz(note - 12))(t) * Math.exp(-3 * t));
-      } else { hit("snare", at, 0.3); hit("tamb", at, 0.25); }   // chick
-      chord.forEach((m, i) => strum(at + beat / 2 + i * 0.016, m + 12, 0.3, beat * 0.9));
-      if (n % 2 === 1) chord.forEach((m, i) => strum(at + i * 0.012, m, 0.14, beat * 0.5));
-      piano(at + beat / 2, chord[n % 3] + 12, 0.13, beat * 0.5);        // a tinkling line on top
-      hit("hat", at, 0.1); hit("hat", at + beat / 2, 0.16);
-      if (n === 3) piano(at + beat / 2, root + 4, 0.3, beat / 2);       // walk into the next bar
-      if (count >= 0 && count % 16 === 0) hit("crash", at, 0.22);
-      if (count % 8 === 7) for (let k = 0; k < 4; k++) hit("snare", at + k * beat / 4, 0.12 + k * 0.07);
+    modern(at, n, root, chord, count) {                // today's pop: punchy drums, pumping pad, plucks
+      const low = root - 12 + (root < 43 ? 12 : 0), waltz = !!tune.waltz, half = tune.bpm > 140;   // fast songs feel half time
+      const kick = when => { hit("kick", when, 0.45); add(when, 0.22, 0.45, t => Math.sin(2 * Math.PI * (52 * t + 3 * (1 - Math.exp(-32 * t)))) * Math.exp(-11 * t)); };
+      const clap = when => { hit("clap", when, 0.5); hit("snare", when, 0.22); };
+      const bass = (when, len, midi) => add(when, len, 0.3, t => Math.tanh(1.6 * (Math.sin(2 * Math.PI * hz(midi) * t) + 0.3 * Math.sin(4 * Math.PI * hz(midi) * t))) * Math.exp(-2 * t));
+      if (waltz || half ? n === 0 : n % 2 === 0) kick(at);
+      if (!waltz && n === 1) kick(at + off);
+      if (waltz || half ? n === 2 : n % 2 === 1) clap(at);
+      hit("hat", at, 0.1); hit("hat", at + off, 0.2);
+      if (n === 0) bass(at, beat * 0.95, low);
+      else if (n === 2 && !waltz) bass(at, beat * 0.8, low);
+      else bass(at + off, beat * 0.45, n === 1 ? low : low + 12);
+      chord.forEach(m => add(at, beat, 0.022,          // the pad swells back after each beat
+        t => (Math.sin(2 * Math.PI * hz(m) * t) + 0.35 * tri(hz(m) * 2.003)(t)) * (1 - 0.8 * Math.exp(-9 * t))));
+      if (n !== 2) chord.forEach((m, i) => piano((n === 1 ? at + off : at) + i * 0.006, m, 0.13, beat * 0.7));
+      for (let k = 0; k < 2; k++) strum(at + k * off, chord[(n * 2 + k) % 3] + 12, 0.11, beat * 0.45);
+      if (count >= 0 && count % 16 === 0) hit("crash", at, 0.2);
+      if (n === (waltz ? 2 : 3) && count % (waltz ? 12 : 8) >= (waltz ? 9 : 4)) for (let k = 1; k < 4; k++) hit("clap", at + k * beat / 4, 0.1 + k * 0.08);
     }
   };
 
@@ -854,11 +858,14 @@ async function make() {
     note("adding band");
     const bass = phrases.flatMap(p => p[1]);
     const beats = Math.ceil(intro + length - 0.01);
-    if (tune.rich) {
+    // Everything gets the pop backing except the rock, metal and hip hop songs.
+    const modern = !/^(rock|metal|heavy|hiphop)$/.test(tune.band || "");
+    const arranged = modern ? { ...tune, band: "modern", rich: true, level: 0.22 } : tune;
+    if (arranged.rich) {
       await loadKit();
       const band = new Float32Array(mix.length);
-      backing(band, { ...tune, bass }, beat, intro, beats);
-      blend(mix, band, tune.level);
+      backing(band, { ...arranged, bass }, beat, intro, beats);
+      blend(mix, band, arranged.level);
     } else backing(mix, { ...tune, bass }, beat, intro, beats);
     let peak = 1;
     for (const v of mix) peak = Math.max(peak, Math.abs(v));
