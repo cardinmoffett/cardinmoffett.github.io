@@ -146,11 +146,11 @@ const TUNES = {
             ["67:.5 67:.5 64:.5 64:.25 67:.25 67:.25 69:.25 69:.5 67:.5 64 62:.5 64:.25 65:.25 64:.5 62:.25 62:.25 60:2", [48,48,43,48]]],
     words: ["Camptown ladies sing this song doo dah doo dah", "Camptown racetrack five miles long oh doo dah day", "gonna run all night gonna run all day", "I'll bet my money on the bobtail nag somebody bet on the bay"] },
   // Old songs, all long out of copyright. "waltz" counts in threes; "lead" is the beats sung before the first downbeat.
-  "Oh! Susanna": { voice: "am_michael", band: "country", bpm: 104, every: 2, lead: 1, pickup: -1,
-    lines: [["60:.5 62:.5 64:.5 67:.5 67:.5 69:.5 67:.5 64:.5 60:.5 62:.5 64:.5 64:.5 62:.5 60:.5 62", [48,48,48,43]],
-            ["60:.5 62:.5 64:.5 67:.5 67:.75 69:.25 67:.5 64:.5 60:.25 60:.25 62:.5 64:.5 64:.5 62:.5 62:.5 60:2", [48,48,43,48]],
-            ["65 65 69:.5 69 69:.5 67:.5 67:.5 64:.5 60:.5 62", [53,53,48,43]],
-            ["60:.5 62:.5 64:.5 67:.5 67:.5 69:.5 67:.5 64:.5 60:.5 62:.5 64:.5 64:.5 62:.5 62:.5 60:2", [48,48,43,48]]],
+  "Oh! Susanna": { voice: "am_michael", band: "country", bpm: 104, every: 2, lead: 0.5, pickup: -0.5,
+    lines: [["60:.25 62:.25 64:.5 67:.5 67:.5 69:.5 67:.5 64:.5 60:.5 62:.5 64:.5 64:.5 62:.5 60:.5 62:1.5", [48,48,48,43]],
+            ["60:.25 62:.25 64:.5 67:.5 67:.75 69:.25 67:.5 64:.5 60:.25 60:.25 62:.5 64:.5 64:.5 62:.5 62:.5 60:2", [48,48,43,48]],
+            ["65 65 69:.5 69 69:.5 67:.5 67:.5 64:.5 60:.5 62:1.5", [53,53,48,43]],
+            ["60:.25 62:.25 64:.5 67:.5 67:.5 69:.5 67:.5 64:.5 60:.5 62:.5 64:.5 64:.5 62:.5 62:.5 60:2", [48,48,43,48]]],
     words: ["So I come from Alabama with a banjo on my knee", "And I'm bound for Loo si Anna ah oh my true love for to see", "oh Susanna oh don't you cry for me", "So I come from Alabama with a banjo on my knee"] },
   "Take Me Out to the Ball Game": { voice: "am_puck", bpm: 170, every: 3, waltz: true,
     lines: [["60:2 72 69 67 64 67:3 62:3", [48,48,48,43]],
@@ -708,7 +708,7 @@ async function make() {
     lines.forEach((line, n) => line.notes = fit(parse(phrases[n][0]), line.list.length));
     // With three lines the early-starting third phrase is skipped, so line 2 keeps its full length.
     if (tune.pickup && lines.length === 3) lines[1].notes[lines[1].notes.length - 1][1] += tune.pickup;
-    const intro = tune.lead || tune.waltz ? 5 : 4;                 // beats before the singing starts
+    const intro = (tune.lead || tune.waltz ? 5 : 4) + (1 - (tune.lead || 0) % 1) % 1;                 // beats before the singing starts
     const length = lines.flatMap(l => l.notes).reduce((sum, n) => sum + n[1], 0);
     const total = (intro + length) * beat;
     const mix = new Float32Array(Math.ceil((total + 3) * 24000))   // room to show all the words at the end;
