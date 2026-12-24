@@ -315,6 +315,7 @@ const THEMES = {
   "Row Your Boat": { per: "line", scenes: [["drive"], ["carrot"]], styles: ["trail"], wipes: ["bars"], spare: "road" },
   "Jingle: Moon Puffs cereal": { per: "half", scenes: [["breakfast", pruneRain], ["prunes"], ["pastel", pruneRain]], styles: ["pop", "explode"], wipes: ["#ffe3ef"], spare: "pastel" },
   "Jingle: Turbo Frog toy": { per: "half", shake: 14, scenes: [["action"], ["creature"], ["boom", hop], ["danger", parade], ["red", hop]], styles: ["glitch", "huge"], wipes: ["#fff1c9", "bars"], spare: "red" },
+  "Camptown Races": { per: "half", scenes: [["horse"], ["sunny"], ["horse"], ["drive"]], styles: ["pop", "coin", "brush"], wipes: ["bars", "#fff1c9"], spare: "road" },
   "Country: My Old Truck": { per: "line", scenes: [["drive"], ["lawn"], ["july"]], styles: ["brush"], wipes: ["#5a2c08"], spare: "road", tint: "#ff8a0018" },
   "R&B: Half a Burrito": { calm: true, per: "line", scenes: [["bar"], ["pool"], ["hearts"]], styles: ["float", "echo"], wipes: ["#2a0033"], spare: "hearts", tint: "#b0009028" },
   "Hip Hop: Rotisserie": { per: "half", shake: 6, scenes: [["bar"], ["duck"], ["grid"], ["weather"]], styles: ["huge", "pop"], wipes: ["bars"], spare: "grid" },

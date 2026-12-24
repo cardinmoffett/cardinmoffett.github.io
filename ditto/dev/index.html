@@ -67,7 +67,7 @@ if (window.ReadableStream && !ReadableStream.prototype[Symbol.asyncIterator]) Re
 <button id="own">Make your own</button>
 <div id="toast" role="status" hidden></div>
 
-<script src="video.js?v=8"></script>
+<script src="video.js?v=9"></script>
 <script type="module">
 const $ = id => document.getElementById(id);
 
@@ -138,6 +138,13 @@ const TUNES = {
             ["64:.333 64:.667 64:.333 64:.667 64:.333 64:.667 64:.333 64:.667 64:.333 64:.667 64:.333 64:.667 64:.333 64:.667 64:.333 72:2", [43,48,43,48]],
             ["74:.667 72:.333 71:.667 69:.333 67:.667 64:.333 65:.667 66:.333 67:.667 65:.333 64:.667 62:.333 60:2", [53,48,43,48]]],
     words: ["pizza pasta la la la la la", "Olive Garden la la la la la", "la la la la la la la la la la la la la la la laaaaa", "pizza pasta Olive Garden la la la la la"] },
+  // Stephen Foster, 1850.
+  "Camptown Races": { voice: "am_puck", band: "country", bpm: 104, every: 2,
+    lines: [["67:.5 67:.5 64:.5 67:.5 69:.5 67:.5 64 64:.5 62:1.5 64:.5 62:1.5", [48,48,43,43]],
+            ["67:.5 67:.5 64:.5 67:.5 69:.5 67:.5 64 62 64:.5 62:.5 60:2", [48,48,43,48]],
+            ["60:.5 60:.5 64:.5 67:.5 72:2 69:.5 69:.5 72:.5 69:.5 67:2", [48,48,53,48]],
+            ["67:.25 67:.25 64:.5 64:.5 67:.5 67:.5 69:.25 69:.25 67:.5 64:.5 62:.5 64:.5 65:.5 64:.5 62:.25 62:.25 60:1.5", [48,48,43,48]]],
+    words: ["Camptown ladies sing this song doo dah doo dah", "Camptown racetrack five miles long oh doo dah day", "gonna run all night gonna run all day", "I'll bet my money on the bobtail nag somebody bet on the bay"] },
   "Jingle: Moon Puffs cereal": { voice: "af_bella", bpm: 126, every: 2,
     lines: [["62 62:.5 64:.5 67 62 71:.5 71:.5 69 67:2", [43,43,48,43]],
             ["64 64:.5 66:.5 67 64 69:.5 69:.5 67 62:2", [48,48,50,50]],
