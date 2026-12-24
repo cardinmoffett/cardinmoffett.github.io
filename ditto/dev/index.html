@@ -425,7 +425,18 @@ async function loadKit() {
 }
 
 // Add a little room echo, squash the peaks, and tuck the band under the voice while it sings.
+function lowPass(list, cutoff) {
+  const w = 2 * Math.PI * cutoff / RATE, alpha = Math.sin(w) / Math.SQRT2, cos = Math.cos(w), a0 = 1 + alpha;
+  const b0 = (1 - cos) / 2 / a0, b1 = (1 - cos) / a0, a1 = -2 * cos / a0, a2 = (1 - alpha) / a0;
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  for (let i = 0; i < list.length; i++) {
+    const x = list[i], y = b0 * (x + x2) + b1 * x1 - a1 * y1 - a2 * y2;
+    x2 = x1; x1 = x; y2 = y1; y1 = y; list[i] = y;
+  }
+}
+
 function blend(voice, band, volume = 0.36) {
+  lowPass(band, 3800);                                 // roll off the hiss and fizz so the voice has room
   const wet = new Float32Array(band.length);
   for (const delay of [1117, 1381, 1601, 1867]) {
     const ring = new Float32Array(delay);
@@ -585,8 +596,8 @@ function backing(mix, tune, beat, intro, beats) {
           hit("kick", t0, 0.25, 1.3, 0.12);
         }
         if (number & 1) { hit("clap", t0, 0.65); noise(t0, 0.16, 0.14, 24); }
-        hit("open", t0 + half, 0.22, 1.15, half * 0.9);
-        hit("hat", t0 + half / 2, 0.09); hit("hat", t0 + half * 1.5, 0.11);
+        hit("open", t0 + half, 0.11, 1.15, half * 0.9);
+        hit("hat", t0 + half / 2, 0.04); hit("hat", t0 + half * 1.5, 0.05);
         // bass bounces on the off beat
         let y = 0;
         add(t0 + half, half * 0.95, 0.42, t => (y += 0.16 * (saw(hz(low))(t) - y), 1.6 * y + 0.7 * Math.sin(2 * Math.PI * hz(low) * t)));
@@ -599,15 +610,15 @@ function backing(mix, tune, beat, intro, beats) {
         // fast plucked hook over the top
         for (let k = 0; k < 4; k++) {
           const f = hz(chord[[0, 2, 1, 2, 0, 1, 2, 1][(number * 4 + k) % 8]] + 24);
-          add(t0 + k * pulse / 4, pulse / 4, 0.05, t => (((f * t) % 1) < 0.3 ? 1 : -1) * Math.exp(-22 * t));
+          add(t0 + k * pulse / 4, pulse / 4, 0.025, t => (((f * t) % 1) < 0.3 ? 1 : -1) * Math.exp(-22 * t));
         }
       }
       if (tune.country) chord.forEach((m, i) => strum(at + beat / 2 + i * 0.012, m + 12, 0.18, beat * 0.45));
-      if (drop) { hit("crash", at, 0.3); add(at, beat * 2, 0.5, t => Math.sin(2 * Math.PI * hz(low - 12) * t * (1 - 0.08 * t)) * Math.exp(-1.6 * t)); }
+      if (drop) { hit("crash", at, 0.15); add(at, beat * 2, 0.5, t => Math.sin(2 * Math.PI * hz(low - 12) * t * (1 - 0.08 * t)) * Math.exp(-1.6 * t)); }
       if (build) {                                     // snare roll and rising hiss into the drop
         for (let k = 0; k < 8; k++) hit("snare", at + k * beat / 8, 0.12 + k * 0.05, 1 + k * 0.05, beat / 8);
       }
-      if (count >= 0 && count % 16 >= 12) add(at, beat, 0.02 + 0.035 * (count % 16 - 12), t => (Math.random() * 2 - 1) * (t / beat) * 0.8);
+      if (count >= 0 && count % 16 >= 12) add(at, beat, 0.01 + 0.018 * (count % 16 - 12), t => (Math.random() * 2 - 1) * (t / beat) * 0.8);
     }
   };
 
