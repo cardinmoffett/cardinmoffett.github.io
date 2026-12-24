@@ -139,7 +139,7 @@ const TUNES = {
             ["74:.667 72:.333 71:.667 69:.333 67:.667 64:.333 65:.667 66:.333 67:.667 65:.333 64:.667 62:.333 60:2", [53,48,43,48]]],
     words: ["pizza pasta la la la la la", "Olive Garden la la la la la", "la la la la la la la la la la la la la la la laaaaa", "pizza pasta Olive Garden la la la la la"] },
   // Stephen Foster, 1850.
-  "Camptown Races": { voice: "am_puck", band: "country", rich: true, bpm: 104, every: 2, pickup: -0.5,   // "I'll" comes in just before line 4
+  "Camptown Races": { voice: "am_puck", band: "country", rich: true, level: 0.2, bpm: 104, every: 2, pickup: -0.5,   // "I'll" comes in just before line 4
     lines: [["67:.5 67:.5 64:.5 67:.5 69:.5 67:.5 64 64:.5 62:1.5 64:.5 62:1.5", [48,48,43,43]],
             ["67:.5 67:.5 64:.5 67:.5 69:.5 67:.5 64 62 64:.5 62:.5 60:2", [48,48,43,48]],
             ["60:.5 60:.5 64:.5 67:.5 72:2 69:.5 69:.5 72:.5 69:.5 67:1.5", [48,48,53,48]],
@@ -425,7 +425,7 @@ async function loadKit() {
 }
 
 // Add a little room echo, squash the peaks, and tuck the band under the voice while it sings.
-function blend(voice, band) {
+function blend(voice, band, volume = 0.36) {
   const wet = new Float32Array(band.length);
   for (const delay of [1117, 1381, 1601, 1867]) {
     const ring = new Float32Array(delay);
@@ -442,7 +442,7 @@ function blend(voice, band) {
     const v = voice[i] / sung;
     level += (Math.abs(v) - level) * (Math.abs(v) > level ? 0.01 : 0.0004);
     const duck = 1 - 0.45 * Math.min(1, level * 5);
-    voice[i] = 0.85 * v + 0.36 * duck * Math.tanh(2.4 * band[i] / loudest);
+    voice[i] = 0.85 * v + volume * duck * Math.tanh(2.4 * band[i] / loudest);
   }
 }
 
@@ -858,7 +858,7 @@ async function make() {
       await loadKit();
       const band = new Float32Array(mix.length);
       backing(band, { ...tune, bass }, beat, intro, beats);
-      blend(mix, band);
+      blend(mix, band, tune.level);
     } else backing(mix, { ...tune, bass }, beat, intro, beats);
     let peak = 1;
     for (const v of mix) peak = Math.max(peak, Math.abs(v));
