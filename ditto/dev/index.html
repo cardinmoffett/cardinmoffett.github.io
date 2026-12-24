@@ -426,7 +426,7 @@ async function loadKit() {
 
 // Add a little room echo, squash the peaks, and tuck the band under the voice while it sings.
 function lowPass(list, cutoff) {
-  const w = 2 * Math.PI * cutoff / RATE, alpha = Math.sin(w) / Math.SQRT2, cos = Math.cos(w), a0 = 1 + alpha;
+  const w = 2 * Math.PI * cutoff / 24000, alpha = Math.sin(w) / Math.SQRT2, cos = Math.cos(w), a0 = 1 + alpha;
   const b0 = (1 - cos) / 2 / a0, b1 = (1 - cos) / a0, a1 = -2 * cos / a0, a2 = (1 - alpha) / a0;
   let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
   for (let i = 0; i < list.length; i++) {
