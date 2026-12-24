@@ -917,6 +917,12 @@ $("tune").onchange = () => {
   failed = false;
   refresh();
 };
+// Tapping into a line that still holds the song's own words clears it. Your words are left alone.
+boxes.forEach((b, i) => b.addEventListener("focus", () => {
+  if (b.value !== TUNES[$("tune").value].words[i]) return;
+  b.value = "";
+  b.dispatchEvent(new Event("input"));
+}));
 boxes.forEach(b => b.addEventListener("change", prepare));
 boxes.forEach(b => b.addEventListener("input", () => { failed = false; refresh(); }));
 $("own").onclick = () => { stop(); location.href = location.pathname + "?new"; };
