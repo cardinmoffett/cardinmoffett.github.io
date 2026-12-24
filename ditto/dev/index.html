@@ -67,7 +67,7 @@ if (window.ReadableStream && !ReadableStream.prototype[Symbol.asyncIterator]) Re
 <button id="own">Make your own</button>
 <div id="toast" role="status" hidden></div>
 
-<script src="video.js?v=10"></script>
+<script src="video.js?v=11"></script>
 <script type="module">
 const $ = id => document.getElementById(id);
 
@@ -200,6 +200,12 @@ const TUNES = {
             ["62 71 71:.5 72:.5 71:.5 69:.5 67 64", ["47m",48]],
             ["62:.5 62:.5 64 69 66 67:3", [50,43]]],
     words: ["we wish you a merry Christmas", "we wish you a merry Christmas", "we wish you a merry Christmas", "and a happy new year"] },
+  "Do Your Ears Hang Low": { voice: "am_puck", band: "heavy", bpm: 90, every: 2,
+    lines: [["64:.5 62:.5 60 60 60 60:.5 62:.5 64:.5 64:.5 64:.5 62:.5 62", [48,48,48,43]],
+            ["64:.5 64:.5 67:.5 67:.5 67:.5 67:.5 67 64:.5 64:.5 67:.5 65:.5 64:.5 62:.5 60", [48,48,43,48]],
+            ["72:.5 72:.5 72:.5 72:.5 71:.25 71:.25 69:.5 69:.5 67:.5 69:.5 69:.5 71:.5 71:.5 72:.5 72:.5 67:.5 67:.5", [53,53,50,43]],
+            ["64:.5 62:.5 60:2 62:2 60:3", [48,48,43,48]]],
+    words: ["do your ears hang low do they wobble to and fro", "can you tie them in a knot can you tie them in a bow", "can you throw them over your shoulder like a continental soldier", "do your ears hang low"] },
   "Jingle: Moon Puffs cereal": { voice: "af_bella", bpm: 126, every: 2,
     lines: [["62 62:.5 64:.5 67 62 71:.5 71:.5 69 67:2", [43,43,48,43]],
             ["64 64:.5 66:.5 67 64 69:.5 69:.5 67 62:2", [48,48,50,50]],
@@ -451,6 +457,17 @@ function backing(mix, tune, beat, intro, beats) {
       keys(at + beat / 2, beat * 0.4, chord.map(m => m + 12), 0.035, 6);
       bass(at, beat * 0.4, root, 0.13, 3); bass(at + beat / 2, beat * 0.4, root + 12, 0.1, 4);
       for (let k = 0; k < 4; k++) keys(at + k * beat / 4, beat / 4, [chord[k % 3] + 24], 0.012, 8);
+    },
+    heavy(at, n, root, chord) {                        // booming kick, long 808 bass, big claps
+      const boom = when => add(when, 0.4, 0.46, t => Math.tanh(2.5 * Math.sin(2 * Math.PI * (45 * t + 4 * (1 - Math.exp(-28 * t))))) * Math.exp(-7 * t));
+      const sub = (when, len) => add(when, len, 0.3, t => Math.tanh(2 * Math.sin(2 * Math.PI * hz(root - 12 + (root < 43 ? 12 : 0)) * t)) * Math.exp(-1.2 * t));
+      if (n === 0) { boom(at); sub(at, beat * 1.5); keys(at, beat * 2, chord.map(m => m + 12), 0.016, 2); }
+      if (n === 1) boom(at + beat * 0.75);
+      if (n === 2) { boom(at + beat / 2); sub(at + beat / 2, beat * 1.4); }
+      if (n === 3) boom(at + beat / 2);
+      if (n % 2 === 1) for (const d of [0, 0.012, 0.024]) noise(at + d, 0.2, 0.09, 22);      // clap
+      const rolls = n === 3 ? 8 : 4;
+      for (let k = 0; k < rolls; k++) hat(at + k * beat / rolls, k % 2 ? 0.012 : 0.026);
     },
     rock(at, n, root) {
       if (n % 2 === 0) kick(at); else snare(at);

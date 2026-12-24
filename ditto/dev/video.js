@@ -325,6 +325,7 @@ const THEMES = {
   "When the Saints Go Marching In": { per: "half", shake: 8, scenes: [["burst", parade], ["bar"], ["disco", hop], ["action"]], styles: ["huge", "ring", "explode"], wipes: ["rings", "bars"], spare: "disco" },
   "Auld Lang Syne": { calm: true, per: "line", scenes: [["bar"], ["gold"], ["pool"], ["hearts"]], styles: ["gilt", "float"], wipes: ["#140b00"], spare: "gold" },
   "We Wish You a Merry Christmas": { per: "line", scenes: [["hearts", parade], ["poster"], ["pastel"], ["lawn"]], styles: ["pop", "ring"], wipes: ["#b00020", "#0a5c2a"], spare: "pastel" },
+  "Do Your Ears Hang Low": { per: "half", shake: 14, scenes: [["duck"], ["bar"], ["horse"], ["grid"]], styles: ["huge", "pop", "explode"], wipes: ["bars", "#111"], spare: "grid" },
   "Country: My Old Truck": { per: "line", scenes: [["drive"], ["lawn"], ["july"]], styles: ["brush"], wipes: ["#5a2c08"], spare: "road", tint: "#ff8a0018" },
   "R&B: Half a Burrito": { calm: true, per: "line", scenes: [["bar"], ["pool"], ["hearts"]], styles: ["float", "echo"], wipes: ["#2a0033"], spare: "hearts", tint: "#b0009028" },
   "Hip Hop: Rotisserie": { per: "half", shake: 6, scenes: [["bar"], ["duck"], ["grid"], ["weather"]], styles: ["huge", "pop"], wipes: ["bars"], spare: "grid" },
