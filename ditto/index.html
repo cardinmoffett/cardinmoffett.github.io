@@ -67,7 +67,7 @@ if (window.ReadableStream && !ReadableStream.prototype[Symbol.asyncIterator]) Re
 <button id="own">Make your own</button>
 <div id="toast" role="status" hidden></div>
 
-<script src="video.js?v=9"></script>
+<script src="video.js?v=11"></script>
 <script type="module">
 const $ = id => document.getElementById(id);
 
@@ -107,7 +107,7 @@ async function copyLog() {
 // Each tune has four musical lines: [notes, bass note for every "every" beats].
 // Notes are pitch:beats (beats default to 1).
 const TUNES = {
-  "Happy Birthday": { voice: "af_heart", bpm: 105, every: 3, lead: 1,
+  "Happy Birthday": { voice: "af_heart", bpm: 105, every: 3, lead: 1, waltz: true,
     lines: [["60:.75 60:.25 62 60 65 64:2", [41,36]], ["60:.75 60:.25 62 60 67 65:2", [36,41]],
             ["60:.75 60:.25 72 69 65 64 62", [41,46]], ["70:.75 70:.25 69 65 67 65:3", [41,41]]],
     words: ["happy birthday to you", "happy birthday to you", "happy birthday dear buddy", "happy birthday to you"] },
@@ -145,6 +145,67 @@ const TUNES = {
             ["60:.5 60:.5 64:.5 67:.5 72:2 69:.5 69:.5 72:.5 69:.5 67:1.5", [48,48,53,48]],
             ["67:.5 67:.5 64:.5 64:.25 67:.25 67:.25 69:.25 69:.5 67:.5 64 62:.5 64:.25 65:.25 64:.5 62:.25 62:.25 60:2", [48,48,43,48]]],
     words: ["Camptown ladies sing this song doo dah doo dah", "Camptown racetrack five miles long oh doo dah day", "gonna run all night gonna run all day", "I'll bet my money on the bobtail nag somebody bet on the bay"] },
+  // Old songs, all long out of copyright. "waltz" counts in threes; "lead" is the beats sung before the first downbeat.
+  "Oh! Susanna": { voice: "am_michael", band: "country", bpm: 104, every: 2, lead: 0.5, pickup: -0.5,
+    lines: [["60:.25 62:.25 64:.5 67:.5 67:.5 69:.5 67:.5 64:.5 60:.5 62:.5 64:.5 64:.5 62:.5 60:.5 62:1.5", [48,48,48,43]],
+            ["60:.25 62:.25 64:.5 67:.5 67:.75 69:.25 67:.5 64:.5 60:.5 62:.5 64:.5 64:.5 62:.5 62:.5 60:2", [48,48,43,48]],
+            ["65 65 69:.5 69 69:.5 67:.5 67:.5 64:.5 60:.5 62:1.5", [53,53,48,43]],
+            ["60:.25 62:.25 64:.5 67:.5 67:.5 69:.5 67:.5 64:.5 60:.5 62:.5 64:.5 64:.5 62:.5 62:.5 60:2", [48,48,43,48]]],
+    words: ["So I come from Alabama with a banjo on my knee", "And I come to Lou See Anna oh my true love for to see", "oh Susanna oh don't you cry for me", "So I come from Alabama with a banjo on my knee"] },
+  "Take Me Out to the Ball Game": { voice: "am_puck", bpm: 170, every: 3, waltz: true,
+    lines: [["60:2 72 69 67 64 67:3 62:3", [48,48,48,43]],
+            ["60:2 72 69 67 64 67:6", [48,48,48,48]],
+            ["69 68 69 64 65 67 69:2 65 62:3", [45,48,53,50]],
+            ["67:2 69 71:3 72:3 76 74 72 69:2 67 69:2 71 74:3 72:3", [48,53,48,48,50,50,43,48]]],
+    words: ["take me out to the ball game", "take me out with the crowd", "buy me some peanuts and Cracker Jack", "for it's one two three strikes you're out at the old ball game"] },
+  "Daisy Bell": { voice: "bm_george", bpm: 160, every: 3, waltz: true,
+    lines: [["67:3 64:3 60:3 55:3 57 59 60 57:2 60 55:6", [48,48,48,48,53,53,48,48]],
+            ["62:3 67:3 64:3 60:3 57 59 60 62:2 64 62:6", [43,43,48,48,50,50,43,43]],
+            ["64 65 64 62 67:2 64 62 60:4 62 64:2 60 57:2 60 57 55:4", [48,43,48,48,43,53,43,43]],
+            ["55 60 64 67:3 55 60 64 67:3 69 71 72 69 67 64:2 62 60:4", [48,48,48,48,53,48,43,48]]],
+    words: ["Daisy Daisy give me your answer do", "I'm half crazy all for the love of you", "it won't be a stylish marriage I can't afford a carriage", "but you'll look sweet upon the seat of a bicycle built for two"] },
+  "My Bonnie": { voice: "bf_emma", bpm: 120, every: 3, waltz: true, lead: 1,
+    lines: [["62 71 69 67 69 67 64 62 59:4", [43,48,43,43]],
+            ["62 71 69 67 67 66 67 69:5", [43,43,45,50]],
+            ["62 71 69 67 69 67 64 62 59:4", [43,48,43,43]],
+            ["62 71 69 67 69 64 66 67:5", [43,48,50,43]]],
+    words: ["my Bonnie lies over the ocean", "my Bonnie lies over the sea", "my Bonnie lies over the ocean", "oh bring back my Bonnie to me"] },
+  "She'll Be Coming Round the Mountain": { voice: "af_bella", band: "country", bpm: 184, every: 4, lead: 1,
+    lines: [["60:.5 62:.5 65 65 65 65 62 60 57 60 65:7", [53,53,53,53]],
+            ["65:.5 67:.5 69 69 69 69 72 69 67 65 67:7", [53,53,48,48]],
+            ["72:.5 70:.5 69 69 69 69 70:1.5 70:.5 70:.5 69:.5 67 67 67 67 65:2 62:2", [53,53,58,58]],
+            ["60:.5 62:.5 65 65 65 65 69 67 64 64 65:7", [53,53,48,53]]],
+    words: ["she'll be coming round the mountain when she comes", "she'll be coming round the mountain when she comes", "she'll be coming round the mountain she'll be coming round the mountain", "she'll be coming round the mountain when she comes"] },
+  "Yankee Doodle": { voice: "af_sky", bpm: 150, every: 4,
+    lines: [["65 65 67 69 65 69 67 60 65 65 67 69 65:2 64:2", [53,48,53,48]],
+            ["65 65 67 69 70 69 67 65 64 60 62 64 65:2 65:2", [53,58,48,53]],
+            ["62:1.5 64:.5 62 60 62 64 65:2 60:1.5 62:.5 60 58 57:2 60:2", [58,58,53,53]],
+            ["62:1.5 64:.5 62 60 62 64 65 62 60 65 64 67 65:2 65:2", [58,53,48,53]]],
+    words: ["Yankee Doodle went to town a riding on a pony", "stuck a feather in his cap and called it macaroni", "Yankee Doodle keep it up Yankee Doodle dandy", "mind the music and the step and with the girls be handy"] },
+  "When the Saints Go Marching In": { voice: "am_onyx", band: "rock", bpm: 184, every: 4, lead: 3,
+    lines: [["60 64 65 67:5 60 64 65 67:5", [48,48,48,48]],
+            ["60 64 65 67:2 64:2 60:2 64:2 62:5", [48,48,48,43]],
+            ["64 64 62 60:3 60 64:2 67:2 67 67:2 65:2", [48,48,53,53]],
+            ["60 64 65 67:2 64:2 60:2 62:2 60:5", [48,43,48,48]]],
+    words: ["oh when the saints go marching in", "oh when the saints go marching in", "oh lord I want to be in that number", "oh when the saints go marching in"] },
+  "Auld Lang Syne": { voice: "af_heart", bpm: 96, every: 4, lead: 1,
+    lines: [["60 65:1.5 65:.5 65 69 67:1.5 65:.5 67", [53,48]],
+            ["69 65:1.5 65:.5 69 72 74:3", [53,58]],
+            ["74 72:1.5 69:.5 69 65 67:3", [53,48]],
+            ["74 72:1.5 69:.5 69 65 67:1.5 65:.5 67 62 62:1.5 60:.5 65:5", [53,48,58,53]]],
+    words: ["should auld acquaintance be forgot", "and never brought to mind", "for auld lang syne my dear", "we'll drink a cup of kindness yet for auld lang syne"] },
+  "We Wish You a Merry Christmas": { voice: "am_santa", bpm: 150, every: 3, waltz: true, lead: 1,
+    lines: [["62 67 67:.5 69:.5 67:.5 66:.5 64 64", [43,48]],
+            ["64 69 69:.5 71:.5 69:.5 67:.5 66 62", [45,50]],
+            ["62 71 71:.5 72:.5 71:.5 69:.5 67 64", ["47m",48]],
+            ["62:.5 62:.5 64 69 66 67:3", [50,43]]],
+    words: ["we wish you a merry Christmas", "we wish you a merry Christmas", "we wish you a merry Christmas", "and a happy new year"] },
+  "Do Your Ears Hang Low": { voice: "am_puck", band: "heavy", bpm: 84, every: 4, lead: 1,
+    lines: [["64:0.5 62:0.5 60 60 60 52:0.5 53:0.5 55:0.5 57:0.5 55:0.5 52:0.5 55", [48,48]],
+            ["60:0.5 62:0.5 64:0.5 64:0.5 64:0.5 64:0.5 64 60:0.5 62:0.5 64:0.5 62:0.5 62:0.5 62:0.5 62", [48,43]],
+            ["64:0.5 62:0.5 60:0.5 60:0.5 60:0.25 60:0.25 62:0.5 60:0.5 60:0.5 52:0.5 53:0.5 55:0.5 57:0.5 55:0.5 52:0.5 55:0.5 55:0.5", [48,43]],
+            ["60:0.5 62:0.5 64:2 62:2 60:3", [43,48]]],
+    words: ["do your ears hang low do they wobble to and fro", "can you tie them in a knot can you tie them in a bow", "can you throw them over your shoulder like a continental soldier", "do your ears hang low"] },
   "Jingle: Moon Puffs cereal": { voice: "af_bella", bpm: 126, every: 2,
     lines: [["62 62:.5 64:.5 67 62 71:.5 71:.5 69 67:2", [43,43,48,43]],
             ["64 64:.5 66:.5 67 64 69:.5 69:.5 67 62:2", [48,48,50,50]],
@@ -196,7 +257,17 @@ const TUNES = {
     words: ["yo duh lay hee hoo duh lay hee hoo", "my goat has got a brand new shoe", "lay ee lay ee lay ee lay ee lay ee hoo", "he yodels better than i do"] }
 };
 
-const parse = notes => notes.split(" ").map(n => n.split(":")).map(([m, b]) => [+m, +(b || 1)]);
+// "64:.5" is a note and its beats, "r:1" is a rest. A note carries any rest that comes before it.
+function parse(text) {
+  const out = [];
+  let gap = 0;
+  for (const [m, b] of text.split(" ").map(n => n.split(":"))) {
+    if (m === "r") gap += +(b || 1);
+    else { out.push([+m, +(b || 1), gap]); gap = 0; }
+  }
+  out.tail = gap;                                    // rest after the last note
+  return out;
+}
 const boxes = [...document.querySelectorAll(".line")];
 
 // Make a line's notes match its syllable count without changing how long the line lasts.
@@ -205,16 +276,17 @@ function fit(notes, count) {
   while (out.length < count) {                       // too many words: split the longest note
     let i = 0;
     out.forEach((n, k) => { if (n[1] > out[i][1] + 0.01) i = k; });
-    const [midi, beats] = out[i];
-    out.splice(i, 1, [midi, beats / 2], [midi, beats / 2]);
+    const [midi, beats, gap] = out[i];
+    out.splice(i, 1, [midi, beats / 2, gap], [midi, beats / 2, 0]);
   }
   while (out.length > count) {                       // too few: join the shortest neighbours
     let i = 0;
     for (let k = 1; k < out.length - 1; k++)
       if (out[k][1] + out[k + 1][1] < out[i][1] + out[i + 1][1] - 0.01) i = k;
     const last = i + 1 === out.length - 1;           // keep the line's final pitch
-    out.splice(i, 2, [out[last ? i + 1 : i][0], out[i][1] + out[i + 1][1]]);
+    out.splice(i, 2, [out[last ? i + 1 : i][0], out[i][1] + out[i + 1][1], out[i][2] + out[i + 1][2]]);
   }
+  out.tail = notes.tail;
   return out;
 }
 
@@ -339,7 +411,7 @@ async function syllablesOf(line) {
 
 // The band: drums, bass, strummed chords and a soft pad, all synthesized here.
 function backing(mix, tune, beat, intro, beats) {
-  const RATE = 24000, bar = tune.lead ? 3 : 4;
+  const RATE = 24000, bar = tune.waltz ? 3 : 4;
   const hz = midi => 440 * Math.pow(2, (midi - 69) / 12);
   const add = (start, length, volume, wave) => {
     const from = Math.round(start * RATE);
@@ -396,6 +468,17 @@ function backing(mix, tune, beat, intro, beats) {
       keys(at + beat / 2, beat * 0.4, chord.map(m => m + 12), 0.035, 6);
       bass(at, beat * 0.4, root, 0.13, 3); bass(at + beat / 2, beat * 0.4, root + 12, 0.1, 4);
       for (let k = 0; k < 4; k++) keys(at + k * beat / 4, beat / 4, [chord[k % 3] + 24], 0.012, 8);
+    },
+    heavy(at, n, root, chord) {                        // booming kick, long 808 bass, big claps
+      const boom = when => add(when, 0.4, 0.46, t => Math.tanh(2.5 * Math.sin(2 * Math.PI * (45 * t + 4 * (1 - Math.exp(-28 * t))))) * Math.exp(-7 * t));
+      const sub = (when, len) => add(when, len, 0.3, t => Math.tanh(2 * Math.sin(2 * Math.PI * hz(root - 12 + (root < 43 ? 12 : 0)) * t)) * Math.exp(-1.2 * t));
+      if (n === 0) { boom(at); sub(at, beat * 1.5); keys(at, beat * 2, chord.map(m => m + 12), 0.016, 2); }
+      if (n === 1) boom(at + beat * 0.75);
+      if (n === 2) { boom(at + beat / 2); sub(at + beat / 2, beat * 1.4); }
+      if (n === 3) boom(at + beat / 2);
+      if (n % 2 === 1) for (const d of [0, 0.012, 0.024]) noise(at + d, 0.2, 0.09, 22);      // clap
+      const rolls = n === 3 ? 8 : 4;
+      for (let k = 0; k < rolls; k++) hat(at + k * beat / rolls, k % 2 ? 0.012 : 0.026);
     },
     rock(at, n, root) {
       if (n % 2 === 0) kick(at); else snare(at);
@@ -653,8 +736,8 @@ async function make() {
     lines.forEach((line, n) => line.notes = fit(parse(phrases[n][0]), line.list.length));
     // With three lines the early-starting third phrase is skipped, so line 2 keeps its full length.
     if (tune.pickup && lines.length === 3) lines[1].notes[lines[1].notes.length - 1][1] += tune.pickup;
-    const intro = tune.lead ? 5 : 4;                  // beats before the singing starts
-    const length = lines.flatMap(l => l.notes).reduce((sum, n) => sum + n[1], 0);
+    const intro = (tune.lead || tune.waltz ? 5 : 4) + (1 - (tune.lead || 0) % 1) % 1;                 // beats before the singing starts
+    const length = lines.reduce((sum, l) => sum + l.notes.reduce((s, n) => s + n[1] + n[2], l.notes.tail), 0);
     const total = (intro + length) * beat;
     const mix = new Float32Array(Math.ceil((total + 3) * 24000))   // room to show all the words at the end;
     const count = lines.reduce((sum, l) => sum + l.list.length, 0);
@@ -663,7 +746,8 @@ async function make() {
     for (let n = 0; n < lines.length; n++) {
       const { list, words, notes } = lines[n];
       for (let i = 0; i < list.length; i++) {
-        const [midi, beats] = notes[i], { sound, index } = list[i];
+        const [midi, beats, gap] = notes[i], { sound, index } = list[i];
+        at += gap * beat;
         progress(floor + (0.97 - floor) * done++ / count);
         // The men sing an octave lower, where their voices sound natural.
         const hz = 440 * Math.pow(2, (midi - 69) / 12) / (/^.m_/.test(tune.voice) ? 2 : 1);
@@ -673,6 +757,7 @@ async function make() {
         events.push({ t: at, line: n, shown: words.slice(0, index + 1), index, step: i });
         at += beats * beat;
       }
+      at += notes.tail * beat;
     }
     note("adding band");
     const bass = phrases.flatMap(p => p[1]);
@@ -862,6 +947,12 @@ $("tune").onchange = () => {
   failed = false;
   refresh();
 };
+// Tapping into a line that still holds the song's own words clears it. Your words are left alone.
+boxes.forEach((b, i) => b.addEventListener("focus", () => {
+  if (b.value !== TUNES[$("tune").value].words[i]) return;
+  b.value = "";
+  b.dispatchEvent(new Event("input"));
+}));
 boxes.forEach(b => b.addEventListener("change", prepare));
 boxes.forEach(b => b.addEventListener("input", () => { failed = false; refresh(); }));
 $("own").onclick = () => { stop(); location.href = location.pathname + "?new"; };
