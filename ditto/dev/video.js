@@ -322,6 +322,7 @@ const THEMES = {
   "In the Hall of the Mountain King": { per: "half", scenes: [["drive"], ["horse"], ["drive"], ["horse"]], styles: ["pop", "coin", "brush"], wipes: ["bars", "#fff1c9"], spare: "road" },
   "Can-Can": { per: "half", scenes: [["sunny"], ["horse"], ["sunny"], ["horse"]], styles: ["pop", "coin", "brush"], wipes: ["bars", "#fff1c9"], spare: "road" },
   "The Blue Danube": { per: "half", scenes: [["sunny"], ["drive"], ["sunny"], ["drive"]], styles: ["pop", "coin", "brush"], wipes: ["bars", "#fff1c9"], spare: "road" },
+  "Silent Night": { per: "half", scenes: [["sunny"], ["drive"], ["sunny"], ["drive"]], styles: ["pop", "coin", "brush"], wipes: ["bars", "#fff1c9"], spare: "road" },
   "Camptown Races": { per: "half", scenes: [["horse"], ["sunny"], ["horse"], ["drive"]], styles: ["pop", "coin", "brush"], wipes: ["bars", "#fff1c9"], spare: "road" },
   "Oh! Susanna": { per: "half", scenes: [["horse"], ["sunny", hop], ["drive"], ["lawn"]], styles: ["pop", "brush", "coin"], wipes: ["bars"], spare: "sunny" },
   "Take Me Out to the Ball Game": { per: "half", scenes: [["july"], ["lawn"], ["burst", parade], ["bar"]], styles: ["pop", "ring"], wipes: ["rings", "#fff1c9"], spare: "burst" },

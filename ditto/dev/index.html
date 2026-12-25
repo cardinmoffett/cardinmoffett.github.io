@@ -67,7 +67,7 @@ if (window.ReadableStream && !ReadableStream.prototype[Symbol.asyncIterator]) Re
 <button id="own">Make your own</button>
 <div id="toast" role="status" hidden></div>
 
-<script src="video.js?v=14"></script>
+<script src="video.js?v=15"></script>
 <script type="module">
 const $ = id => document.getElementById(id);
 
@@ -187,6 +187,12 @@ const TUNES = {
             ["59 59 62 69 69:2 81 81:2 78 78 r", [43,43,43,43]],
             ["59 59 62 69 69:2 79 79:2 76 76 r", [43,43,48,48]]],
     words: ["the bathtub is full to the top now", "the ducky is starting to float now", "oh who left the water on running", "go get me a bucket and a mop"] },
+  "Silent Night": { voice: "bf_emma", band: "pop", bpm: 96, every: 3, waltz: true,
+    lines: [["67:2 67 64:3 67:2 67 64:3", [48,48,48,48]],
+            ["74:2 74 71:3 72:2 72 67:3", [43,43,48,48]],
+            ["69:2 69 72:1.5 71:1.5 67:1.5 69:.5 67 64:3 69:2 69 72:1.5 71:.5 69 67:1.5 69:.5 67 64:3", [53,53,48,48,53,53,48,48]],
+            ["74:2 74 77:1.5 74:.5 71 72:6 72:2 64 67:1.5 65:.5 62 60:3", [43,43,48,48,48,43,48]]],
+    words: ["silent night holy night", "all is calm all is bright", "round yon virgin mother and child holy infant so tender and mild", "sleep in heavenly peace sleep in heavenly peace"] },
   // Old songs, all long out of copyright. "waltz" counts in threes; "lead" is the beats sung before the first downbeat.
   "Oh! Susanna": { voice: "am_michael", band: "country", bpm: 104, every: 2, lead: 0.5, pickup: -0.5,
     lines: [["60:.25 62:.25 64:.5 67:.5 67:.5 69:.5 67:.5 64:.5 60:.5 62:.5 64:.5 64:.5 62:.5 60:.5 62:1.5", [48,48,48,43]],
