@@ -67,7 +67,7 @@ if (window.ReadableStream && !ReadableStream.prototype[Symbol.asyncIterator]) Re
 <button id="own">Make your own</button>
 <div id="toast" role="status" hidden></div>
 
-<script src="video.js?v=13"></script>
+<script src="video.js?v=14"></script>
 <script type="module">
 const $ = id => document.getElementById(id);
 
@@ -157,6 +157,36 @@ const TUNES = {
             ["r:.5 64:.5 69:.5 71:.5 69:.5 64:.5 60:.5 64:.5 69:.5 64:.5 60:.5 64:.5 69:1.5 r:.5", [43,50,48,50]],
             ["r:.5 62:.5 67:.5 69:.5 67:.5 62:.5 59:.5 62:.5 67:.5 62:.5 59:.5 62:.5 67:2", [43,43,43,43]]],
     words: ["Light the fuse and stand way back from the boom", "Here it comes it's gonna rattle the room", "Ring the bells and wave your hat jump up in the air", "Then the cannon goes kaboom and knocks off our hair"] },
+  "Ode to Joy": { voice: "am_michael", band: "pop", bpm: 116, every: 2,
+    lines: [["64 64 65 67 67 65 64 62 60 60 62 64 64:1.5 62:.5 62:2", [48,48,48,43,48,48,48,43]],
+            ["64 64 65 67 67 65 64 62 60 60 62 64 62:1.5 60:.5 60:2", [48,48,48,43,48,48,43,48]],
+            ["62 62 64 60 62 64:.5 65:.5 64 60 62 64:.5 65:.5 64 62 60 62 55:2", [43,48,43,48,43,48,43,43]],
+            ["64 64 65 67 67 65 64 62 60 60 62 64 62:1.5 60:.5 60:2", [48,48,48,43,48,48,43,48]]],
+    words: ["wake up wake up put your shoes on there is coffee in the pot", "grab a mug and pour it slowly drink it while it's nice and hot", "if you spill it on your sweater do not cry about it friend oh no", "everybody has a morning when the coffee hits the floor"] },
+  "Beethoven's Fifth": { voice: "am_michael", band: "pop", bpm: 108, every: 4,
+    lines: [["r:.5 67:.5 67:.5 67:.5 63:2 r:.5 65:.5 65:.5 65:.5 62:2", ["48m",43]],
+            ["r:.5 67:.5 67:.5 67:.5 63:.5 68:.5 68:.5 68:.5 67:.5 75:.5 75:.5 75:.5 72:2", ["48m","48m"]],
+            ["r:.5 67:.5 67:.5 67:.5 62:.5 68:.5 68:.5 68:.5 67:.5 77:.5 77:.5 77:.5 74:2", [43,43]],
+            ["r:.5 67:.5 67:.5 67:.5 63:2 r:.5 65:.5 65:.5 65:.5 62:2", ["48m",43]]],
+    words: ["knock knock knock knock who's at the door", "oh it's me it's me it's me let me come on in", "i've brought a ham i've brought a very large baked ham", "please please please please open the door"] },
+  "In the Hall of the Mountain King": { voice: "am_puck", band: "pop", bpm: 100, every: 2,
+    lines: [["69:.5 71:.5 72:.5 74:.5 76:.5 72:.5 76 75:.5 71:.5 75 74:.5 70:.5 74", ["45m","45m",47,46]],
+            ["69:.5 71:.5 72:.5 74:.5 76:.5 72:.5 76:.5 81:.5 79:.5 76:.5 72:.5 76:.5 79:2", ["45m","45m","45m",48]],
+            ["69:.5 71:.5 72:.5 74:.5 76:.5 72:.5 76 75:.5 71:.5 75 74:.5 70:.5 74", ["45m","45m",47,46]],
+            ["69:.5 71:.5 72:.5 74:.5 76:.5 72:.5 76:.5 81:.5 79:.5 76:.5 72:.5 76:.5 69:2", ["45m","45m","45m","45m"]]],
+    words: ["tiptoe past the mountain king he's sleeping on his chair", "if you wake him up tonight he'll chase you down the stair", "do not sneeze and do not cough and do not make a peep", "he's been grumpy all week long and badly needs his sleep"] },
+  "Can-Can": { voice: "af_heart", band: "pop", bpm: 140, every: 2,
+    lines: [["60:2 62:.5 65:.5 64:.5 62:.5 67 67 67:.5 69:.5 64:.5 65:.5 62 62", [48,43,43,48,43]],
+            ["62:.5 65:.5 64:.5 62:.5 60:.5 72:.5 71:.5 69:.5 67:.5 65:.5 64:.5 62:.5", [43,48,43]],
+            ["60:2 62:.5 65:.5 64:.5 62:.5 67 67 67:.5 69:.5 64:.5 65:.5 62 62", [48,43,43,48,43]],
+            ["62:.5 65:.5 64:.5 62:.5 60:.5 62:.5 60 60:2", [43,43,48]]],
+    words: ["kick your legs up in the air and give a little shout", "twirl and wiggle till you tumble flat on the ground", "everybody do the can can till the lights go out", "then you do it all once more now"] },
+  "The Blue Danube": { voice: "am_michael", band: "pop", bpm: 160, every: 3, waltz: true, lead: 1,
+    lines: [["60 60 64 67 67:2 79 79:2 76 76 r", [48,48,48,48]],
+            ["60 60 64 67 67:2 81 81:2 77 77 r", [48,48,43,43]],
+            ["59 59 62 69 69:2 81 81:2 78 78 r", [43,43,43,43]],
+            ["59 59 62 69 69:2 79 79:2 76 76 r", [43,43,48,48]]],
+    words: ["the bathtub is full to the top now", "the ducky is starting to float now", "oh who left the water on running", "go get me a bucket and a mop"] },
   // Old songs, all long out of copyright. "waltz" counts in threes; "lead" is the beats sung before the first downbeat.
   "Oh! Susanna": { voice: "am_michael", band: "country", bpm: 104, every: 2, lead: 0.5, pickup: -0.5,
     lines: [["60:.25 62:.25 64:.5 67:.5 67:.5 69:.5 67:.5 64:.5 60:.5 62:.5 64:.5 64:.5 62:.5 60:.5 62:1.5", [48,48,48,43]],
@@ -664,7 +694,7 @@ function backing(mix, tune, beat, intro, beats) {
   if (tune.rich) {                                     // one big last chord
     const end = beats * beat, root = parseInt(String(tune.bass[tune.bass.length - 1]));
     hit("kick", end, 0.8); hit("crash", end, 0.4);
-    [root, root + 12, root + 16, root + 19, root + 24].forEach((m, i) => piano(end + i * 0.02, m, 0.3, 2));
+    [root, root + 12, root + (String(tune.bass[tune.bass.length - 1]).endsWith("m") ? 15 : 16), root + 19, root + 24].forEach((m, i) => piano(end + i * 0.02, m, 0.3, 2));
   }
 }
 
