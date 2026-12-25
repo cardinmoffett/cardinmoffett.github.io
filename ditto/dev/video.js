@@ -315,6 +315,7 @@ const THEMES = {
   "Row Your Boat": { per: "line", scenes: [["drive"], ["carrot"]], styles: ["trail"], wipes: ["bars"], spare: "road" },
   "Jingle: Moon Puffs cereal": { per: "half", scenes: [["breakfast", pruneRain], ["prunes"], ["pastel", pruneRain]], styles: ["pop", "explode"], wipes: ["#ffe3ef"], spare: "pastel" },
   "Jingle: Turbo Frog toy": { per: "half", shake: 14, scenes: [["action"], ["creature"], ["boom", hop], ["danger", parade], ["red", hop]], styles: ["glitch", "huge"], wipes: ["#fff1c9", "bars"], spare: "red" },
+  "William Tell Overture": { per: "half", scenes: [["horse"], ["drive"], ["horse"], ["sunny"]], styles: ["pop", "coin", "brush"], wipes: ["bars", "#fff1c9"], spare: "road" },
   "Camptown Races": { per: "half", scenes: [["horse"], ["sunny"], ["horse"], ["drive"]], styles: ["pop", "coin", "brush"], wipes: ["bars", "#fff1c9"], spare: "road" },
   "Oh! Susanna": { per: "half", scenes: [["horse"], ["sunny", hop], ["drive"], ["lawn"]], styles: ["pop", "brush", "coin"], wipes: ["bars"], spare: "sunny" },
   "Take Me Out to the Ball Game": { per: "half", scenes: [["july"], ["lawn"], ["burst", parade], ["bar"]], styles: ["pop", "ring"], wipes: ["rings", "#fff1c9"], spare: "burst" },
