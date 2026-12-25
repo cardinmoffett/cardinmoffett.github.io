@@ -18,6 +18,8 @@ h3 .warn{color:#ffb35c}
 .strip{position:relative;height:150px}
 .grid{position:absolute;top:0;bottom:0;width:1px;background:#3b3166}
 .grid.strong{width:2px;background:#8c7bd6}
+.grid.one{width:3px;background:#ffd23f}
+.count{position:absolute;bottom:20px;font-size:11px;color:#8c7bd6;pointer-events:none}
 .n{position:absolute;box-sizing:border-box;height:24px;padding:0;border-radius:5px;background:#ff4f87;border:2px solid #221a40}
 .n.rest{background:repeating-linear-gradient(45deg,#4a4270 0 4px,#2c2350 4px 8px)}
 .n.sel{background:#ffd23f}
@@ -71,19 +73,38 @@ const read = text => text.split(" ").map(n => n.split(":")).map(([m, b]) => ({ m
 const write = list => list.map(n => (n.m === null ? "r" : n.m) + (n.b === 1 ? "" : ":" + n.b)).join(" ");
 const original = name => TUNES[name].lines.map(l => write(read(l[0])));
 
-let name, lines, sel = null, history = [], words = [[], [], [], []];
+let name, lines, starts, ones, sel = null, history = [], words = [[], [], [], []];
+
+// The "1" of each line stays put. starts[l] says where the first note sits against it:
+// below zero comes in before the 1, zero is on it, above zero is after it.
+function layout(text) {
+  const tune = TUNES[name], bar = tune.waltz ? 3 : 4;
+  let pos = -(tune.lead || 0);
+  const out = { lines: [], starts: [], ones: [] };
+  for (const line of text) {
+    const list = read(line), length = beatsIn(list);
+    let wait = 0;
+    while (list.length > 1 && list[0].m === null) wait += list.shift().b;
+    const first = pos + wait, one = Math.floor((first + bar / 2 - .001) / bar) * bar;
+    out.lines.push(list); out.ones.push(one); out.starts.push(round(first - one));
+    pos += length;
+  }
+  return out;
+}
 
 function save() {
-  const all = store.get(), now = lines.map(write), base = original(name);
-  if (now.join("|") === base.join("|")) delete all[name];
-  else all[name] = { base, now };
+  const all = store.get(), now = lines.map(write), base = original(name), was = layout(base);
+  if (now.join("|") === was.lines.map(write).join("|") && String(starts) === String(was.starts)) delete all[name];
+  else all[name] = { base, now, starts };
   store.set(all);
 }
 function open(next) {
   name = next; sel = null; history = []; words = [[], [], [], []];
   const kept = store.get()[name], base = original(name);
+  const plain = layout(base);
+  ({ lines, starts, ones } = plain);
   // edits made against an older version of the song are dropped
-  lines = (kept && kept.base.join("|") === base.join("|") ? kept.now : base).map(read);
+  if (kept && kept.starts && kept.base.join("|") === base.join("|")) { lines = kept.now.map(read); starts = [...kept.starts]; }
   draw();
   syllables(name);
 }
@@ -115,38 +136,46 @@ async function syllables(forName) {
 const beatsIn = list => list.reduce((s, n) => s + n.b, 0);
 const round = x => Math.round(x * 1000) / 1000;
 
+const say = s => !s ? "starts on the 1" : "starts " + Math.abs(s) + (Math.abs(s) === 1 ? " beat " : " beats ") + (s < 0 ? "before" : "after") + " the 1";
+
 function draw() {
-  const tune = TUNES[name], bar = tune.waltz ? 3 : 4, lead = tune.lead || 0;
+  const tune = TUNES[name], bar = tune.waltz ? 3 : 4;
   const scrolls = [...document.querySelectorAll(".scroll")].map(s => s.scrollLeft);
-  let offset = 0;                                    // beats before this line, for the bar lines
   $("lines").replaceChildren(...lines.flatMap((list, l) => {
-    const total = beatsIn(list), was = beatsIn(read(tune.lines[l][0]));
+    const total = beatsIn(list), end = starts[l] + total;
     const sung = list.filter(n => n.m !== null).length, have = words[l].length;
     const head = document.createElement("h3");
-    head.innerHTML = "<button>▶</button><span></span>";
-    head.firstChild.onclick = () => play(l, 0, false);
+    head.innerHTML = "<button>▶</button><button>◀ Sooner</button><button>Later ▶</button>";
+    head.children[0].onclick = () => play(l, 0, false);
+    head.children[1].onclick = () => shift(l, -.25);
+    head.children[2].onclick = () => shift(l, .25);
+    const title = document.createElement("h3"), w = document.createElement("span");
     let warn = "";
-    if (Math.abs(total - was) > .01) warn += " · was " + round(was) + " beats, later downbeats move";
+    if (l < lines.length - 1 && ones[l] + end > ones[l + 1] + starts[l + 1] + .01) warn += " · runs into line " + (l + 2);
     if (have && have !== sung) warn += " · " + have + " syllables, " + sung + " notes";
-    head.lastChild.textContent = "Line " + (l + 1) + " · " + round(total) + " beats";
-    const w = document.createElement("span"); w.className = "warn"; w.textContent = warn; head.append(w);
+    title.textContent = "Line " + (l + 1) + " · " + say(starts[l]);
+    w.className = "warn"; w.textContent = warn; title.append(w);
     const scroll = document.createElement("div"), strip = document.createElement("div");
     scroll.className = "scroll"; strip.className = "strip";
-    strip.style.width = (total * PX + 20) + "px";
-    for (let b = Math.ceil(offset - lead - .001); b + lead <= offset + total + .001; b++) {
-      const g = document.createElement("div");
-      g.className = "grid" + (((b % bar) + bar) % bar === 0 ? " strong" : "");
-      g.style.left = (8 + (b + lead - offset) * PX) + "px";
-      strip.append(g);
+    const left = Math.min(-1, Math.floor(starts[l])), right = Math.ceil(end);
+    const at = t => 8 + (t - left) * PX;
+    strip.style.width = ((right - left) * PX + 20) + "px";
+    for (let b = left; b <= right; b++) {
+      const g = document.createElement("div"), number = ((b % bar) + bar) % bar + 1;
+      g.className = "grid" + (b === 0 ? " one" : number === 1 ? " strong" : "");
+      g.style.left = at(b) + "px";
+      const c = document.createElement("div");
+      c.className = "count"; c.textContent = number; c.style.left = (at(b) + 5) + "px";
+      strip.append(g, c);
     }
     const pitches = list.filter(n => n.m !== null).map(n => n.m);
-    const low = Math.min(...pitches), high = Math.max(...pitches), step = Math.min(8, 96 / Math.max(1, high - low));
-    let x = 8, s = 0;
+    const low = Math.min(...pitches), high = Math.max(...pitches), step = Math.min(8, 80 / Math.max(1, high - low));
+    let x = at(starts[l]), s = 0;
     list.forEach((n, i) => {
       const b = document.createElement("button");
       b.className = "n" + (n.m === null ? " rest" : "") + (sel && sel.l === l && sel.i === i ? " sel" : "");
       b.id = "n" + l + "_" + i;
-      b.style.cssText = "left:" + x + "px;width:" + n.b * PX + "px;top:" + (n.m === null ? 100 : 4 + (high - n.m) * step) + "px";
+      b.style.cssText = "left:" + x + "px;width:" + n.b * PX + "px;top:" + (n.m === null ? 84 : 4 + (high - n.m) * step) + "px";
       b.onclick = () => { sel = { l, i }; draw(); tone(n.m); };
       strip.append(b);
       if (n.m !== null) {
@@ -157,9 +186,8 @@ function draw() {
       }
       x += n.b * PX;
     });
-    offset += total;
     scroll.append(strip);
-    return [head, scroll];
+    return [title, head, scroll];
   }));
   document.querySelectorAll(".scroll").forEach((s, i) => s.scrollLeft = scrolls[i] || 0);
   const n = sel && lines[sel.l][sel.i];
@@ -167,6 +195,13 @@ function draw() {
     (n.m === null ? "Rest" : PITCH[n.m % 12] + (Math.floor(n.m / 12) - 1)) + " · " + (NAMES[n.b] || n.b + " beats") + " (" + n.b + ")";
   document.querySelectorAll(".keys button").forEach(b => b.disabled = !n || (n.m === null && /up|down/.test(b.dataset.do)));
   $("undo").disabled = !history.length;
+}
+
+const snapshot = () => JSON.stringify({ lines, starts });
+function shift(l, by) {
+  history.push(snapshot());
+  starts[l] = round(starts[l] + by);
+  save(); draw();
 }
 
 function act(what) {
@@ -183,7 +218,7 @@ function act(what) {
     document.getElementById("n" + sel.l + "_" + sel.i).scrollIntoView({ block: "nearest", inline: "center" });
     return tone(lines[sel.l][sel.i].m);
   }
-  const before = JSON.stringify(lines);
+  const before = snapshot();
   if (what === "up") n.m = Math.min(96, n.m + 1);
   if (what === "down") n.m = Math.max(36, n.m - 1);
   if (what === "longer") n.b = LENGTHS.find(x => x > n.b + .002) || n.b;
@@ -191,7 +226,7 @@ function act(what) {
   if (what === "rest") list.splice(sel.i, 0, { m: null, b: .5 });
   if (what === "add") { list.splice(sel.i + 1, 0, { m: n.m === null ? 60 : n.m, b: n.b }); sel.i++; }
   if (what === "del" && list.filter(x => x.m !== null && x !== n).length) { list.splice(sel.i, 1); sel.i = Math.min(sel.i, list.length - 1); }
-  if (JSON.stringify(lines) === before) return;
+  if (snapshot() === before) return;
   history.push(before);
   save(); draw();
   if (what === "up" || what === "down") tone(n.m);
@@ -227,21 +262,28 @@ function stop() {
 }
 function play(fromLine, fromNote, whole) {
   context(); stop();
-  const tune = TUNES[name], beat = 60 / tune.bpm, bar = tune.waltz ? 3 : 4, lead = tune.lead || 0;
+  const tune = TUNES[name], beat = 60 / tune.bpm, bar = tune.waltz ? 3 : 4;
   const t0 = audio.currentTime + .15, cues = [];
-  const skipped = lines.slice(0, fromLine).reduce((s, l) => s + beatsIn(l), 0) + beatsIn(lines[fromLine].slice(0, fromNote));
+  const begins = l => ones[l] + starts[l];
+  // playing a line starts from its 1 (or its pickup), so you hear where the 1 is
+  const origin = fromNote ? begins(fromLine) + beatsIn(lines[fromLine].slice(0, fromNote)) : Math.min(ones[fromLine], begins(fromLine));
   let at = 0;
   lines.forEach((list, l) => {
     if (l < fromLine || (!whole && l > fromLine)) return;
+    let t = begins(l) - origin;
     list.forEach((n, i) => {
-      if (l === fromLine && i < fromNote) return;
-      if (n.m !== null) beep(t0 + at * beat, n.b * beat * .92, hz(n.m), .22, "triangle");
-      cues.push([at * beat, (at + n.b) * beat, "n" + l + "_" + i]);
-      at += n.b;
+      if (l !== fromLine || i >= fromNote) {
+        if (n.m !== null) beep(t0 + t * beat, n.b * beat * .92, hz(n.m), .22, "triangle");
+        cues.push([t * beat, (t + n.b) * beat, "n" + l + "_" + i]);
+      }
+      t += n.b;
     });
+    at = Math.max(at, t);
   });
-  for (let b = Math.ceil(skipped - lead - .001); b + lead < skipped + at; b++)
-    beep(t0 + (b + lead - skipped) * beat, .03, ((b % bar) + bar) % bar === 0 ? 1600 : 1100, .09, "square");
+  for (let b = Math.ceil(origin - .001); b < origin + at; b++) {
+    const one = ((b % bar) + bar) % bar === 0;
+    beep(t0 + (b - origin) * beat, one ? .06 : .03, one ? 1900 : 1100, one ? .14 : .07, "square");
+  }
   let lit;
   (function follow() {
     const t = audio.currentTime - t0, cue = cues.find(c => t >= c[0] && t < c[1]), el = cue && document.getElementById(cue[2]);
@@ -257,10 +299,10 @@ function play(fromLine, fromNote, whole) {
 function toast(text) { $("toast").textContent = text; $("toast").hidden = false; setTimeout(() => $("toast").hidden = true, 2000); }
 $("all").onclick = () => play(0, 0, true);
 $("stop").onclick = stop;
-$("undo").onclick = () => { if (history.length) { lines = JSON.parse(history.pop()); sel = null; save(); draw(); } };
-$("reset").onclick = () => { if (confirm("Throw away your changes to " + name + "?")) { lines = original(name).map(read); history = []; sel = null; save(); draw(); } };
+$("undo").onclick = () => { if (history.length) { ({ lines, starts } = JSON.parse(history.pop())); sel = null; save(); draw(); } };
+$("reset").onclick = () => { if (confirm("Throw away your changes to " + name + "?")) { ({ lines, starts, ones } = layout(original(name))); history = []; sel = null; save(); draw(); } };
 $("copy").onclick = async () => {
-  const changed = Object.fromEntries(Object.entries(store.get()).map(([k, v]) => [k, v.now]));
+  const changed = Object.fromEntries(Object.entries(store.get()).map(([k, v]) => [k, { starts: v.starts, lines: v.now }]));
   if (!Object.keys(changed).length) return toast("No changes yet");
   const text = "ditto song edits " + JSON.stringify(changed);
   try { await navigator.clipboard.writeText(text); toast("Copied. Paste it to Claude"); }
