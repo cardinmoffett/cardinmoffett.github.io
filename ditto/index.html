@@ -67,7 +67,7 @@ if (window.ReadableStream && !ReadableStream.prototype[Symbol.asyncIterator]) Re
 <button id="own">Make your own</button>
 <div id="toast" role="status" hidden></div>
 
-<script src="video.js?v=11"></script>
+<script src="video.js?v=15"></script>
 <script type="module">
 const $ = id => document.getElementById(id);
 
@@ -145,6 +145,54 @@ const TUNES = {
             ["60:.5 60:.5 64:.5 67:.5 72:2 69:.5 69:.5 72:.5 69:.5 67:1.5", [48,48,53,48]],
             ["67:.5 67:.5 64:.5 64:.25 67:.25 67:.25 69:.25 69:.5 67:.5 64 62:.5 64:.25 65:.25 64:.5 62:.25 62:.25 60:2", [48,48,43,48]]],
     words: ["Camptown ladies sing this song doo dah doo dah", "Camptown racetrack five miles long oh doo dah day", "gonna run all night gonna run all day", "I'll bet my money on the bobtail nag somebody bet on the bay"] },
+  "William Tell Overture": { voice: "am_puck", band: "country", bpm: 92, every: 2, lead: 0.5, pickup: -0.5,   // the gallop from the end
+    lines: [["67:.25 67:.25 67:.5 67:.25 67:.25 67:.5 67:.25 67:.25 72:.5 74:.5 76:.5", [48,48]],
+            ["67:.25 67:.25 67:.5 67:.25 67:.25 67:.5 67:.25 67:.25 76:.5 74:.5 71:.5", [48,43]],
+            ["67:.25 67:.25 67:.5 67:.25 67:.25 67:.5 67:.25 67:.25 72:.5 74:.5 76:.5", [48,48]],
+            ["67:.25 67:.25 72:.5 76:.5 79 77:.25 76:.25 74:.5 76:.5 72", [48,43,48]]],
+    words: ["Get your boots grab your hat it's a race to town", "Hold your horse do not stop till the sun goes down", "Clip a clop clip a clop over hill and dale", "And we ride like the wind to get the mail"] },
+  "1812 Overture": { voice: "am_michael", band: "pop", bpm: 100, every: 2, pickup: 0, cannons: true,   // cannon on each "one", singing comes in on the "and"
+    lines: [["r:.5 62:.5 67:.5 69:.5 71:.5 69:.5 67:.5 69:.5 71 67 67:2", [43,43,43,43]],
+            ["r:.5 62:.5 67:.5 69:.5 71:.5 69:.5 67:.5 69:.5 71 67 67:2", [43,43,43,43]],
+            ["r:.5 64:.5 69:.5 71:.5 69:.5 64:.5 60:.5 64:.5 69:.5 64:.5 60:.5 64:.5 69:1.5 r:.5", [43,50,48,50]],
+            ["r:.5 62:.5 67:.5 69:.5 67:.5 62:.5 59:.5 62:.5 67:.5 62:.5 59:.5 62:.5 67:2", [43,43,43,43]]],
+    words: ["Light the fuse and stand way back from the boom", "Here it comes it's gonna rattle the room", "Ring the bells and wave your hat jump up in the air", "Then the cannon goes kaboom and knocks off our hair"] },
+  "Ode to Joy": { voice: "am_michael", band: "pop", bpm: 116, every: 2,
+    lines: [["64 64 65 67 67 65 64 62 60 60 62 64 64:1.5 62:.5 62:2", [48,48,48,43,48,48,48,43]],
+            ["64 64 65 67 67 65 64 62 60 60 62 64 62:1.5 60:.5 60:2", [48,48,48,43,48,48,43,48]],
+            ["62 62 64 60 62 64:.5 65:.5 64 60 62 64:.5 65:.5 64 62 60 62 55:2", [43,48,43,48,43,48,43,43]],
+            ["64 64 65 67 67 65 64 62 60 60 62 64 62:1.5 60:.5 60:2", [48,48,48,43,48,48,43,48]]],
+    words: ["wake up wake up put your shoes on there is coffee in the pot", "grab a mug and pour it slowly drink it while it's nice and hot", "if you spill it on your sweater do not cry about it friend oh no", "everybody has a morning when the coffee hits the floor"] },
+  "Beethoven's Fifth": { voice: "am_michael", band: "pop", bpm: 108, every: 4,
+    lines: [["r:.5 67:.5 67:.5 67:.5 63:2 r:.5 65:.5 65:.5 65:.5 62:2", ["48m",43]],
+            ["r:.5 67:.5 67:.5 67:.5 63:.5 68:.5 68:.5 68:.5 67:.5 75:.5 75:.5 75:.5 72:2", ["48m","48m"]],
+            ["r:.5 67:.5 67:.5 67:.5 62:.5 68:.5 68:.5 68:.5 67:.5 77:.5 77:.5 77:.5 74:2", [43,43]],
+            ["r:.5 67:.5 67:.5 67:.5 63:2 r:.5 65:.5 65:.5 65:.5 62:2", ["48m",43]]],
+    words: ["knock knock knock knock who's at the door", "oh it's me it's me it's me let me come on in", "i've brought a ham i've brought a very large baked ham", "please please please please open the door"] },
+  "In the Hall of the Mountain King": { voice: "am_puck", band: "pop", bpm: 100, every: 2,
+    lines: [["69:.5 71:.5 72:.5 74:.5 76:.5 72:.5 76 75:.5 71:.5 75 74:.5 70:.5 74", ["45m","45m",47,46]],
+            ["69:.5 71:.5 72:.5 74:.5 76:.5 72:.5 76:.5 81:.5 79:.5 76:.5 72:.5 76:.5 79:2", ["45m","45m","45m",48]],
+            ["69:.5 71:.5 72:.5 74:.5 76:.5 72:.5 76 75:.5 71:.5 75 74:.5 70:.5 74", ["45m","45m",47,46]],
+            ["69:.5 71:.5 72:.5 74:.5 76:.5 72:.5 76:.5 81:.5 79:.5 76:.5 72:.5 76:.5 69:2", ["45m","45m","45m","45m"]]],
+    words: ["tiptoe past the mountain king he's sleeping on his chair", "if you wake him up tonight he'll chase you down the stair", "do not sneeze and do not cough and do not make a peep", "he's been grumpy all week long and badly needs his sleep"] },
+  "Can-Can": { voice: "af_heart", band: "pop", bpm: 140, every: 2,
+    lines: [["60:2 62:.5 65:.5 64:.5 62:.5 67 67 67:.5 69:.5 64:.5 65:.5 62 62", [48,43,43,48,43]],
+            ["62:.5 65:.5 64:.5 62:.5 60:.5 72:.5 71:.5 69:.5 67:.5 65:.5 64:.5 62:.5", [43,48,43]],
+            ["60:2 62:.5 65:.5 64:.5 62:.5 67 67 67:.5 69:.5 64:.5 65:.5 62 62", [48,43,43,48,43]],
+            ["62:.5 65:.5 64:.5 62:.5 60:.5 62:.5 60 60:2", [43,43,48]]],
+    words: ["kick your legs up in the air and give a little shout", "twirl and wiggle till you tumble flat on the ground", "everybody do the can can till the lights go out", "then you do it all once more now"] },
+  "The Blue Danube": { voice: "am_michael", band: "pop", bpm: 160, every: 3, waltz: true, lead: 1,
+    lines: [["60 60 64 67 67:2 79 79:2 76 76 r", [48,48,48,48]],
+            ["60 60 64 67 67:2 81 81:2 77 77 r", [48,48,43,43]],
+            ["59 59 62 69 69:2 81 81:2 78 78 r", [43,43,43,43]],
+            ["59 59 62 69 69:2 79 79:2 76 76 r", [43,43,48,48]]],
+    words: ["the bathtub is full to the top now", "the ducky is starting to float now", "oh who left the water on running", "go get me a bucket and a mop"] },
+  "Silent Night": { voice: "bf_emma", band: "pop", bpm: 96, every: 3, waltz: true,
+    lines: [["67:2 67 64:3 67:2 67 64:3", [48,48,48,48]],
+            ["74:2 74 71:3 72:2 72 67:3", [43,43,48,48]],
+            ["69:2 69 72:1.5 71:1.5 67:1.5 69:.5 67 64:3 69:2 69 72:1.5 71:.5 69 67:1.5 69:.5 67 64:3", [53,53,48,48,53,53,48,48]],
+            ["74:2 74 77:1.5 74:.5 71 72:6 72:2 64 67:1.5 65:.5 62 60:3", [43,43,48,48,48,43,48]]],
+    words: ["silent night holy night", "all is calm all is bright", "round yon virgin mother and child holy infant so tender and mild", "sleep in heavenly peace sleep in heavenly peace"] },
   // Old songs, all long out of copyright. "waltz" counts in threes; "lead" is the beats sung before the first downbeat.
   "Oh! Susanna": { voice: "am_michael", band: "country", bpm: 104, every: 2, lead: 0.5, pickup: -0.5,
     lines: [["60:.25 62:.25 64:.5 67:.5 67:.5 69:.5 67:.5 64:.5 60:.5 62:.5 64:.5 64:.5 62:.5 60:.5 62:1.5", [48,48,48,43]],
@@ -613,6 +661,10 @@ function backing(mix, tune, beat, intro, beats) {
           add(t0 + k * pulse / 4, pulse / 4, 0.025, t => (((f * t) % 1) < 0.3 ? 1 : -1) * Math.exp(-22 * t));
         }
       }
+      if (tune.cannons && count >= 0 && count % 8 === 0) {   // lands on each "one"
+        let y = 0;
+        add(at, 1.4, 0.9, t => (y += 0.09 * (Math.random() * 2 - 1 - y), Math.tanh(5 * y * Math.exp(-3.5 * t) + 1.5 * Math.sin(2 * Math.PI * (38 * t + 3 * (1 - Math.exp(-12 * t)))) * Math.exp(-3 * t))));
+      }
       if (tune.country) chord.forEach((m, i) => strum(at + beat / 2 + i * 0.012, m + 12, 0.18, beat * 0.45));
       if (drop) { hit("crash", at, 0.15); add(at, beat * 2, 0.5, t => Math.sin(2 * Math.PI * hz(low - 12) * t * (1 - 0.08 * t)) * Math.exp(-1.6 * t)); }
       if (build) {                                     // snare roll and rising hiss into the drop
@@ -648,7 +700,7 @@ function backing(mix, tune, beat, intro, beats) {
   if (tune.rich) {                                     // one big last chord
     const end = beats * beat, root = parseInt(String(tune.bass[tune.bass.length - 1]));
     hit("kick", end, 0.8); hit("crash", end, 0.4);
-    [root, root + 12, root + 16, root + 19, root + 24].forEach((m, i) => piano(end + i * 0.02, m, 0.3, 2));
+    [root, root + 12, root + (String(tune.bass[tune.bass.length - 1]).endsWith("m") ? 15 : 16), root + 19, root + 24].forEach((m, i) => piano(end + i * 0.02, m, 0.3, 2));
   }
 }
 
