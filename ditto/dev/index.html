@@ -152,8 +152,8 @@ const TUNES = {
             ["67:.25 67:.25 72:.5 76:.5 79 77:.25 76:.25 74:.5 76:.5 72", [48,43,48]]],
     words: ["Get your boots grab your hat it's a race to town", "Hold your horse do not stop till the sun goes down", "Clip a clop clip a clop over hill and dale", "And we ride like the wind to get the mail"] },
   "1812 Overture": { voice: "am_michael", band: "pop", bpm: 100, every: 2, lead: 0.5, pickup: -0.5, cannons: true,   // cannons on the long notes
-    lines: [["62:.5 67:.5 69:.5 71:.5 69:.5 67:.5 69:.5 71:.5 67:2 67:2", [43,43,43,43]],
-            ["62:.5 67:.5 69:.5 71:.5 69:.5 67:.5 69:.5 71:.5 67:2 67:2", [43,43,43,43]],
+    lines: [["62:.5 67:.5 69:.5 71:.5 69:.5 67:.5 69:.5 71 67 67:2.5", [43,43,43,43]],
+            ["62:.5 67:.5 69:.5 71:.5 69:.5 67:.5 69:.5 71 67 67:2.5", [43,43,43,43]],
             ["67:.5 64:.5 69:.5 71:.5 69:.5 64:.5 60:.5 64:.5 69:.5 64:.5 60:.5 64:.5 69:2", [43,50,48,50]],
             ["62:.5 67:.5 69:.5 67:.5 62:.5 59:.5 62:.5 67:.5 62:.5 59:.5 62:.5 67:2.5", [43,43,43,43]]],
     words: ["Light the fuse and stand way back from the boom", "Here it comes it's gonna rattle the room", "Ring the bells and wave your hat and jump up in the air", "Then the cannon goes kaboom and knocks off our hair"] },
@@ -625,9 +625,9 @@ function backing(mix, tune, beat, intro, beats) {
           add(t0 + k * pulse / 4, pulse / 4, 0.025, t => (((f * t) % 1) < 0.3 ? 1 : -1) * Math.exp(-22 * t));
         }
       }
-      if (tune.cannons && count >= 0 && (count % 8 === 3 || count % 8 === 5)) {   // lands with each long note
+      if (tune.cannons && count >= 0 && (count % 8 === 4 || count % 8 === 5)) {   // lands with each long note
         let y = 0;
-        add(at + beat / 2, 1.4, 0.9, t => (y += 0.09 * (Math.random() * 2 - 1 - y), Math.tanh(5 * y * Math.exp(-3.5 * t) + 1.5 * Math.sin(2 * Math.PI * (38 * t + 3 * (1 - Math.exp(-12 * t)))) * Math.exp(-3 * t))));
+        add(at, 1.4, 0.9, t => (y += 0.09 * (Math.random() * 2 - 1 - y), Math.tanh(5 * y * Math.exp(-3.5 * t) + 1.5 * Math.sin(2 * Math.PI * (38 * t + 3 * (1 - Math.exp(-12 * t)))) * Math.exp(-3 * t))));
       }
       if (tune.country) chord.forEach((m, i) => strum(at + beat / 2 + i * 0.012, m + 12, 0.18, beat * 0.45));
       if (drop) { hit("crash", at, 0.15); add(at, beat * 2, 0.5, t => Math.sin(2 * Math.PI * hz(low - 12) * t * (1 - 0.08 * t)) * Math.exp(-1.6 * t)); }
